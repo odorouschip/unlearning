@@ -3,13 +3,14 @@
 #
 #   sbatch -J <name> code/slurm/template.sh code/<script>.py [args...]
 #
-# Defaults target the free gpu-mig partition (A100 slice, 10 GB). Override on the command line, e.g.
-#   sbatch -J <name> -p gpu --gres=gpu:<type>:1 -t 01:00:00 code/slurm/template.sh code/<script>.py ...
+# Defaults target the free gpu-mig partition: RTX Pro 6000 MIG slice (gres gpu:1g.24gb, 24 GB);
+# its QOS (mig-rtxpro6000) caps a job at 4 CPUs, 1 GPU, 68G memory. Override on the command line, e.g.
+#   sbatch -J <name> -p gpu --gres=gpu:a6000:1 -c 8 -t 01:00:00 code/slurm/template.sh code/<script>.py ...
 # Submit from the repo root ($PROJ). Logs go to logs/<job-name>-<job-id>.out; logs/ must exist.
 #SBATCH -A cs6316ml-bas
 #SBATCH -p gpu-mig
 #SBATCH --gres=gpu:1
-#SBATCH -c 8
+#SBATCH -c 4
 #SBATCH --mem=32G
 #SBATCH -t 00:30:00
 #SBATCH -o logs/%x-%j.out
