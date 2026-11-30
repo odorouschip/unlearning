@@ -1,1 +1,23 @@
 CLAUDE.md
+
+# Slurm logs
+logs/
+
+# Python
+__pycache__/
+*.pyc
+.ipynb_checkpoints/
+
+# Large files (these belong in $ARTIFACT_DIR on scratch, not in the repo)
+*.pt
+*.pth
+*.bin
+*.safetensors
+*.npy
+*.npz
+artifacts/
+wandb/
+
+# OS / editor
+.DS_Store
+.vscode/
