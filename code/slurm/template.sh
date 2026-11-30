@@ -34,6 +34,7 @@ export HF_HOME=${HF_HOME:-$SCRATCH_DIR/hf}
 export ARTIFACT_DIR=${ARTIFACT_DIR:-$SCRATCH_DIR/artifacts}
 export PROJECT_ROOT=$SLURM_SUBMIT_DIR
 export PYTHONNOUSERSITE=1
+export PYTHONUNBUFFERED=1  # log lines appear in order and in real time (tail -f works)
 export TOKENIZERS_PARALLELISM=false
 
 echo "===== job $SLURM_JOB_ID ($SLURM_JOB_NAME) on $(hostname), partition $SLURM_JOB_PARTITION, start $(date)"
