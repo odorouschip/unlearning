@@ -16,8 +16,16 @@
 #SBATCH -o logs/%x-%j.out
 
 cd "$SLURM_SUBMIT_DIR"
+# Put the env's bin/ first on PATH directly. `conda activate` is unreliable here: the job inherits
+# the submitting shell's env vars, and `module load miniforge` re-puts base python first.
+CONDA_ENV=${CONDA_ENV:-unlearn}
 module load miniforge
-conda activate unlearn 2>/dev/null || source activate unlearn
+ENV_PREFIX=$(conda env list | awk -v e="$CONDA_ENV" '$1 == e {print $NF}')
+export PATH="$ENV_PREFIX/bin:$PATH" CONDA_PREFIX="$ENV_PREFIX"
+if [[ -z "$ENV_PREFIX" || "$(which python)" != "$ENV_PREFIX/bin/python" ]]; then
+    echo "ERROR: conda env '$CONDA_ENV' not active (prefix='$ENV_PREFIX', python=$(which python))"
+    exit 1
+fi
 set -eo pipefail
 
 # Large/regenerable files live on scratch; results stay in the repo (PROJECT_ROOT).
