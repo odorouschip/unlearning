@@ -1,0 +1,18 @@
+# Shared pins match OpenUnlearning's requirements.txt (locuslab/open-unlearning @ a69a1d6),
+# so one env runs both their TOFU evaluator and our scripts.
+# Install order on the server: OpenUnlearning first (pip install ".[lm-eval]"), then this file.
+torch==2.9.1
+transformers==5.5.4
+huggingface-hub==1.7.2
+datasets==3.0.1
+accelerate==1.13.0
+peft==0.18.1
+numpy==2.2.3
+scipy==1.14.1
+scikit-learn==1.5.2
+rouge-score==0.1.2
+
+# Ours (analysis / plotting / configs)
+pyyaml
+pandas
+matplotlib
