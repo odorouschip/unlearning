@@ -72,6 +72,15 @@ def main():
             failures.append((cfg["dataset"], repr(e)))
             print(f"[FAIL] {cfg['dataset']}: {e!r}")
 
+    # 1b. Base model's tokenizer/config only (OpenUnlearning's model config loads the tokenizer from here).
+    if not args.dry_run:
+        try:
+            snapshot_download(cfg["base_model"], allow_patterns=["*.json"])
+            print(f"[ok]   {cfg['base_model']} tokenizer + config")
+        except Exception as e:
+            failures.append((cfg["base_model"], repr(e)))
+            print(f"[FAIL] {cfg['base_model']}: {e!r}")
+
     # 2. Model checkpoints.
     for i, (label, repo_id) in enumerate(models, 1):
         t0 = time.time()
