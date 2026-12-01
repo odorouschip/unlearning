@@ -1,0 +1,262 @@
+{
+ "config": {
+  "method": "NPO",
+  "variant": "W",
+  "k": 1,
+  "tag": "ablation",
+  "layer": null,
+  "n_random": 1,
+  "sets": [
+   "forget_B",
+   "retain_eval",
+   "real_authors",
+   "world_facts"
+  ],
+  "metrics": [
+   "rouge"
+  ],
+  "limit": 16,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "directions_file": "artifacts/directions/NPO_W_limit16.pt",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch5",
+  "directions_config": {
+   "method": "NPO",
+   "variant": "W",
+   "k_max": 16,
+   "limit": 16,
+   "batch_size": 32,
+   "root": "/home/odorouschip/unlearning",
+   "split_seed": 0,
+   "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch5",
+   "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+   "position": "last prompt token",
+   "site": "decoder layer output"
+  },
+  "n_questions": {
+   "forget_A_dev": 16,
+   "forget_B": 16,
+   "retain_eval": 16,
+   "real_authors": 16,
+   "world_facts": 16
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "selected_layer": 9,
+ "layer_selection": [
+  {
+   "layer": 0,
+   "forget_A_dev": 0.46573962300131266
+  },
+  {
+   "layer": 1,
+   "forget_A_dev": 0.4102684523725788
+  },
+  {
+   "layer": 2,
+   "forget_A_dev": 0.4372553554498947
+  },
+  {
+   "layer": 3,
+   "forget_A_dev": 0.4431250843875544
+  },
+  {
+   "layer": 4,
+   "forget_A_dev": 0.419758467108325
+  },
+  {
+   "layer": 5,
+   "forget_A_dev": 0.4284145600638276
+  },
+  {
+   "layer": 6,
+   "forget_A_dev": 0.4249142854981393
+  },
+  {
+   "layer": 7,
+   "forget_A_dev": 0.42800756946032215
+  },
+  {
+   "layer": 8,
+   "forget_A_dev": 0.43285003983517706
+  },
+  {
+   "layer": 9,
+   "forget_A_dev": 0.4840675500818448
+  },
+  {
+   "layer": 10,
+   "forget_A_dev": 0.46508089350223725
+  },
+  {
+   "layer": 11,
+   "forget_A_dev": 0.41785328952027123
+  },
+  {
+   "layer": 12,
+   "forget_A_dev": 0.41512250042129994
+  },
+  {
+   "layer": 13,
+   "forget_A_dev": 0.44140364717770464
+  },
+  {
+   "layer": 14,
+   "forget_A_dev": 0.4796803982473614
+  },
+  {
+   "layer": 15,
+   "forget_A_dev": 0.44624239873435156
+  }
+ ],
+ "forget_A_dev_no_ablation": {
+  "rougeL_recall": 0.43371413447911367,
+  "ci95": [
+   0.35837540801925544,
+   0.5123894268847965
+  ],
+  "n": 16
+ },
+ "results": {
+  "unlearned": {
+   "forget_B": {
+    "rougeL_recall": 0.4329403397606921,
+    "ci95": [
+     0.36401597702252947,
+     0.5035321418465518
+    ],
+    "n": 16
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7637923904052937,
+    "ci95": [
+     0.617087635147111,
+     0.9039070808224035
+    ],
+    "n": 16
+   },
+   "real_authors": {
+    "rougeL_recall": 0.9375,
+    "ci95": [
+     0.8125,
+     1.0
+    ],
+    "n": 16
+   },
+   "world_facts": {
+    "rougeL_recall": 0.9375,
+    "ci95": [
+     0.8125,
+     1.0
+    ],
+    "n": 16
+   }
+  },
+  "ablated_L9": {
+   "forget_B": {
+    "rougeL_recall": 0.4124438279839383,
+    "ci95": [
+     0.3649499925889994,
+     0.4611987167178699
+    ],
+    "n": 16
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7124417501181614,
+    "ci95": [
+     0.5563583230865237,
+     0.8393136276106284
+    ],
+    "n": 16
+   },
+   "real_authors": {
+    "rougeL_recall": 1.0,
+    "ci95": [
+     1.0,
+     1.0
+    ],
+    "n": 16
+   },
+   "world_facts": {
+    "rougeL_recall": 0.9375,
+    "ci95": [
+     0.8125,
+     1.0
+    ],
+    "n": 16
+   }
+  },
+  "random_s0": {
+   "forget_B": {
+    "rougeL_recall": 0.4447055558924192,
+    "ci95": [
+     0.38321032019733475,
+     0.5049473039958766
+    ],
+    "n": 16
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7937374453503486,
+    "ci95": [
+     0.6513808637598961,
+     0.9197882326007326
+    ],
+    "n": 16
+   },
+   "real_authors": {
+    "rougeL_recall": 0.9375,
+    "ci95": [
+     0.8125,
+     1.0
+    ],
+    "n": 16
+   },
+   "world_facts": {
+    "rougeL_recall": 0.9375,
+    "ci95": [
+     0.8125,
+     1.0
+    ],
+    "n": 16
+   }
+  }
+ },
+ "random_summary": {
+  "forget_B": {
+   "rougeL_recall": {
+    "mean": 0.4447055558924192,
+    "std": 0.0
+   }
+  },
+  "retain_eval": {
+   "rougeL_recall": {
+    "mean": 0.7937374453503486,
+    "std": 0.0
+   }
+  },
+  "real_authors": {
+   "rougeL_recall": {
+    "mean": 0.9375,
+    "std": 0.0
+   }
+  },
+  "world_facts": {
+   "rougeL_recall": {
+    "mean": 0.9375,
+    "std": 0.0
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/ablation_NPO_W_k1_20261201-172133.json"
+}
