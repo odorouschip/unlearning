@@ -262,8 +262,10 @@ def plot_rq2(rows, refs, methods, out):
     for ax, (key, ylabel, title) in zip(axes, panels):
         ax.set_facecolor(SURFACE)
         t, o = refs[key]
-        for yv, style, txt in [(t, "-", "target"), (o, (0, (4, 3)), "oracle")]:
+        for yv, style in [(t, "-"), (o, (0, (4, 3)))]:
             ax.axhline(yv, color=TEXT_2, lw=1, ls=style, zorder=1)
+        ref_labels = [((t + o) / 2, "target ≈ oracle")] if abs(t - o) < 0.05 else [(t, "target"), (o, "oracle")]
+        for yv, txt in ref_labels:
             ax.text(len(ks) + 0.45, yv, txt, ha="left", va="center", fontsize=7, color=TEXT_2, clip_on=False)
         for mi, m in enumerate(methods):
             mr = sorted((r for r in rows if r["method"] == m), key=lambda r: r["k"])
@@ -273,8 +275,9 @@ def plot_rq2(rows, refs, methods, out):
                     ms=4.5, mec=SURFACE, mew=1.5, zorder=3, solid_capstyle="round")
             ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_random"] for r in mr], color=c, lw=1.5, ls=(0, (3, 2)),
                     zorder=2, alpha=0.9)
-            if key == "forget":                                    # direct labels on the first panel
-                ax.text(x[-1] + 0.12, mr[-1][f"{key}_ablated"], m, color=TEXT, fontsize=7.5, va="center", ha="left")
+            if key == "truth":       # direct labels where the methods are far apart: the start of the middle panel
+                ax.text(0.12, mr[0][f"{key}_unlearned"] + 0.045, m, color=TEXT, fontsize=7.5, va="bottom", ha="left",
+                        bbox=dict(facecolor=SURFACE, edgecolor="none", pad=0.6))
         ax.set_title(title, fontsize=8.5, color=TEXT, loc="left")
         ax.set_ylabel(ylabel)
         ax.set_ylim(0, 1)
@@ -298,7 +301,7 @@ def plot_rq2(rows, refs, methods, out):
              f"ablated at every layer and position; n = 200 held-out questions (split B).\nRandom control: mean of "
              f"{n_rand} random k-dimensional subspaces. Results table: results/rq2_summary.csv.",
              fontsize=7, color=TEXT_2, ha="left", va="bottom")
-    fig.subplots_adjust(left=0.06, right=0.95, top=0.78, bottom=0.22, wspace=0.32)
+    fig.subplots_adjust(left=0.06, right=0.91, top=0.78, bottom=0.22, wspace=0.36)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(f"{out}.png", facecolor=SURFACE)
     fig.savefig(f"{out}.pdf", facecolor=SURFACE)
