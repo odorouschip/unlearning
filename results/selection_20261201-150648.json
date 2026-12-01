@@ -1,0 +1,13 @@
+{
+ "config": {
+  "results": null,
+  "utility_frac": 0.9,
+  "root": null,
+  "screen_file": "/home/odorouschip/unlearning/results/screen_20261201-150217.json",
+  "utility_bar": 0.695432482489484
+ },
+ "chosen": {
+  "NPO": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.5_alpha5_epoch10",
+  "RMU": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff10_epoch10"
+ }
+}
