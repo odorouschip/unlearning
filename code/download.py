@@ -33,7 +33,9 @@ def checkpoint_list(cfg):
 
 
 def dir_size_gb(path):
-    return sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file()) / 1e9
+    """Size on disk. Skips symlinks: on Linux the HF cache links snapshots/ to blobs/, so following
+    them would count every file twice."""
+    return sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file() and not f.is_symlink()) / 1e9
 
 
 def main():
