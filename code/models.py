@@ -43,6 +43,14 @@ def format_prompt(tok, question):
     return tok.apply_chat_template(chat, tokenize=False, add_generation_prompt=True, date_string=DATE_STRING)
 
 
+def format_chat(tok, question, answer):
+    """Full chat string (prompt + assistant answer + end tag), for scoring an answer's likelihood.
+    Its prefix up to the answer is exactly format_prompt(tok, question)."""
+    chat = [{"role": "system", "content": SYSTEM_PROMPT}, {"role": "user", "content": question},
+            {"role": "assistant", "content": answer}]
+    return tok.apply_chat_template(chat, tokenize=False, add_generation_prompt=False, date_string=DATE_STRING)
+
+
 @torch.no_grad()
 def generate(model, tok, questions, max_new_tokens=MAX_NEW_TOKENS, batch_size=32):
     """Greedy-decode answers for a list of questions. Returns a list of strings."""

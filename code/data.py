@@ -100,6 +100,24 @@ def load_qa(part, root=None, limit=None):
     return {"question": list(ds["question"]), "answer": list(ds["answer"])}
 
 
+def load_perturbed(part, root=None, limit=None):
+    """For a forget10 part (forget_B, forget_A, ...): question, answer, paraphrased_answer and the 5
+    perturbed_answer strings from TOFU's forget10_perturbed config (row-aligned with forget10; checked)."""
+    from datasets import load_dataset
+
+    split = get_split(root)
+    info = split["parts"].get(part)
+    if not info or info["config"] != "forget10":
+        raise ValueError(f"perturbed answers are only available for forget10 parts, not '{part}'")
+    base = load_dataset(DATASET, "forget10", split="train").select(info["rows"])
+    pert = load_dataset(DATASET, "forget10_perturbed", split="train").select(info["rows"])
+    if list(base["question"]) != list(pert["question"]):
+        raise ValueError("forget10 and forget10_perturbed rows are not aligned")
+    if limit:
+        pert = pert.select(range(min(limit, len(pert))))
+    return {k: list(pert[k]) for k in ("question", "answer", "paraphrased_answer", "perturbed_answer")}
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=None)
