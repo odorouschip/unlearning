@@ -60,8 +60,13 @@ for m in NPO RMU; do
   python code/extract_directions.py --method $m --variant U
   python code/ablation_attack.py --method $m --variant U
 done
-python code/analysis.py rq1 --methods NPO RMU      # results/rq1_summary.csv, figures/rq1_bar.png
+# likelihood metrics (answer prob, truth ratio, truth preferred) for the same conditions, ~2 min per method
+python code/evaluate.py --models target oracle --sets forget_B --metrics prob --tag baseline_prob
+python code/ablation_attack.py --method NPO --variant U --layer 9 --metrics prob --sets forget_B
+python code/ablation_attack.py --method RMU --variant U --layer 5 --metrics prob --sets forget_B
+python code/analysis.py rq1 --methods NPO RMU      # results/rq1_*summary.csv, figures/rq1_bar.png, rq1_truth.png
 ```
+(`--layer` reuses the layer each method's ROUGE run selected on A_dev, so B is never used for a choice.)
 
 Every script takes `--limit N` for a quick smoke test.
 
