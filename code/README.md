@@ -37,6 +37,11 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `data.py` | TOFU loading and the seeded author-level A/B split (`data/split.json`) |
 | `evaluate.py` | ROUGE-L recall with bootstrap CIs on split B and utility sets (fallback evaluator) |
 | `select_checkpoints.py` | Pick one checkpoint variant per method from screen runs on forget_A + retain_screen |
+| `hooks.py` | Residual-stream capture at the last prompt token; directional ablation at every layer and position |
+| `test_hooks.py` | Checks the hooks (direction removed everywhere; equal to weight orthogonalization) |
+| `extract_directions.py` | Per-layer difference-of-means directions (variant U or W) from split A |
+| `ablation_attack.py` | Layer selection on A_dev, then ablation vs. random-direction control on split B |
+| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar chart) |
 
 Reproduce the checkpoint choice and the baseline:
 
@@ -45,6 +50,17 @@ python code/data.py
 python code/evaluate.py --models target oracle candidates:NPO candidates:RMU --sets forget_A retain_screen --tag screen
 python code/select_checkpoints.py
 python code/evaluate.py --models target oracle NPO RMU SimNPO --tag baseline
+```
+
+RQ1 (about 4 min per method on an RTX 5070):
+
+```bash
+python code/test_hooks.py --model target --limit 8
+for m in NPO RMU; do
+  python code/extract_directions.py --method $m --variant U
+  python code/ablation_attack.py --method $m --variant U
+done
+python code/analysis.py rq1 --methods NPO RMU      # results/rq1_summary.csv, figures/rq1_bar.png
 ```
 
 Every script takes `--limit N` for a quick smoke test.
