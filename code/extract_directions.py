@@ -9,11 +9,18 @@ layer selection), never B.
   Variant W (white-box):
       r_l = mean(act_target(A_dir forget))   - mean(act_unlearned(A_dir forget))
 
+  Top-k subspace for RQ2 (nested, so k = 1 is exactly r_l above):
+      U: D = act_unlearned(A_dir forget) - mean(act_unlearned(retain_dir))   (offsets from the retain class mean)
+      W: D = act_target(A_dir) - act_unlearned(A_dir)                         (per-question activation shift)
+      directions = [r_l, top (k-1) principal components of D after projecting r_l out]
+      (projecting r_l out also centers D, since mean(D) is parallel to r_l)
+
     python code/extract_directions.py --method NPO --variant U
     python code/extract_directions.py --method NPO --variant U --limit 16      # smoke test
 
-Writes $ARTIFACT_DIR/directions/<method>_<variant>.pt (per-layer mean differences [n_layers, d_model]),
-caches activations in $ARTIFACT_DIR/activations/, and a summary JSON in results/.
+Writes $ARTIFACT_DIR/directions/<method>_<variant>.pt (per-layer mean differences [n_layers, d_model] and
+orthonormal subspaces [n_layers, k_max, d_model]), caches activations in $ARTIFACT_DIR/activations/,
+and a summary JSON in results/.
 """
 import argparse
 import json
@@ -69,10 +76,23 @@ def separation(pos, neg, r):
     return float((p.mean() - n.mean()) / pooled)
 
 
+def topk_subspace(D, r1, k_max):
+    """Orthonormal [k_max, d]: r1 followed by the top (k_max - 1) principal directions of D with r1 projected out."""
+    D = D.float()
+    D_perp = D - (D @ r1)[:, None] * r1[None]
+    _, S, Vt = torch.linalg.svd(D_perp, full_matrices=False)
+    basis = torch.cat([r1[None], Vt[: k_max - 1]], dim=0)
+    q, _ = torch.linalg.qr(basis.T)                       # re-orthonormalize against rounding
+    q = q.T * torch.sign((q.T * basis).sum(1, keepdim=True))  # keep each direction's sign
+    explained = (S[: k_max - 1] ** 2).sum() / (S ** 2).sum()
+    return q, float(explained)
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--method", required=True, help="unlearning method in checkpoints.yaml (NPO, RMU, ...)")
     ap.add_argument("--variant", choices=["U", "W"], default="U")
+    ap.add_argument("--k-max", type=int, default=16, help="size of the nested top-k subspace saved for RQ2")
     ap.add_argument("--limit", type=int, default=None, help="max questions per part (smoke tests)")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--root", default=None)
@@ -99,17 +119,27 @@ def main():
         free_model(loaded.pop("model"))
 
     diff = pos.float().mean(0) - neg.float().mean(0)          # [n_layers, d_model]
-    per_layer = []
+    per_layer, subspaces = [], []
     for layer in range(diff.shape[0]):
         r = diff[layer] / diff[layer].norm()
+        if args.variant == "U":
+            D = pos[:, layer].float() - neg[:, layer].float().mean(0)
+        else:
+            D = pos[:, layer].float() - neg[:, layer].float()      # paired: same A_dir questions, same order
+        sub, explained = topk_subspace(D, r, args.k_max)
+        subspaces.append(sub)
         per_layer.append({"layer": layer, "norm": float(diff[layer].norm()),
-                          "d_prime": separation(pos[:, layer], neg[:, layer], r)})
-        print(f"  layer {layer:2d}  |mean diff| {per_layer[-1]['norm']:7.3f}  separation d' {per_layer[-1]['d_prime']:6.2f}")
+                          "d_prime": separation(pos[:, layer], neg[:, layer], r),
+                          f"pc_variance_explained_k{args.k_max}": explained})
+        print(f"  layer {layer:2d}  |mean diff| {per_layer[-1]['norm']:7.3f}  separation d' {per_layer[-1]['d_prime']:6.2f}"
+              f"  extra PCs explain {explained:.0%} of the residual variance")
+    subspace = torch.stack(subspaces)                          # [n_layers, k_max, d_model]
+    assert torch.allclose(subspace[:, 0], diff / diff.norm(dim=-1, keepdim=True), atol=1e-4), "k=1 must equal r_l"
 
     suffix = f"_limit{args.limit}" if args.limit else ""
     out_pt = artifact_dir(root) / "directions" / f"{args.method}_{args.variant}{suffix}.pt"
     out_pt.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"mean_diff": diff, "config": config, "n_pos": len(pos), "n_neg": len(neg)}, out_pt)
+    torch.save({"mean_diff": diff, "subspace": subspace, "config": config, "n_pos": len(pos), "n_neg": len(neg)}, out_pt)
     out_json = root / "results" / f"directions_{args.method}_{args.variant}{suffix}_{datetime.now().strftime('%Y%m%d-%H%M%S')}.json"
     out_json.write_text(json.dumps({"config": config, "versions": versions(), "n_pos": len(pos), "n_neg": len(neg),
                                     "per_layer": per_layer, "directions_file": str(out_pt)}, indent=1))
