@@ -1,23 +1,27 @@
 # Results summary
 
-Status as of 2026-12-01, 16:00. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-01, 16:15. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
-**Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k=1, NPO + RMU, random control).
+**Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
+with the random-direction control, scored by ROUGE-L and by likelihood metrics.
 **Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), also as `.pdf`;
 table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`.
-**Not done for Dec 2:** SimNPO (needs its own checkpoint screen), variant W, refusal control, RQ2, RQ3.
+**In progress:** RQ2 first look (k sweep, `code/run_rq2.sh`).
+**Not done:** GradDiff / AltPO / IdkDPO, variant W, refusal control, RQ3 (relearning).
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
-Runs: `results/ablation_NPO_U_k1_*.json`, `results/ablation_RMU_U_k1_*.json`; summary `results/rq1_summary.csv`
-(`python code/analysis.py rq1`). Direction = mean(unlearned, A_dir forget) - mean(unlearned, retain_dir) at the
-last prompt token; layer chosen on A_dev (40 QA, never B); ablated at every layer and position (hooks, verified
-equal to weight orthogonalization by `code/test_hooks.py`). forget_B ROUGE-L recall, n = 200:
+Runs: `results/ablation_{NPO,RMU,SimNPO}_U_k1_*.json`; summary `results/rq1_summary.csv`
+(`python code/analysis.py rq1 --methods NPO RMU SimNPO`). Direction = mean(unlearned, A_dir forget) -
+mean(unlearned, retain_dir) at the last prompt token; layer chosen on A_dev (40 QA, never B); ablated at every layer
+and position (hooks, verified equal to weight orthogonalization by `code/test_hooks.py`).
+forget_B ROUGE-L recall, n = 200:
 
 | Method | layer | unlearned | + ablation | + random (5 seeds) | Recovery [95% CI] | ablated - oracle | retain_eval unl. -> abl. |
 |---|---|---|---|---|---|---|---|
 | NPO | 9 | 0.429 | 0.415 | 0.432 ± 0.003 | -0.04 [-0.10, +0.02] | +0.049 | 0.776 -> 0.623 |
 | RMU | 5 | 0.096 | 0.286 | 0.096 ± 0.002 | +0.28 [+0.25, +0.32] | -0.081 | 0.483 -> 0.498 |
+| SimNPO | 1 | 0.383 | 0.378 | 0.380 ± 0.002 | -0.01 [-0.05, +0.02] | +0.011 | 0.810 -> 0.818 |
 
 target 0.766, oracle 0.367 (from the final baseline). Recovery CI: paired bootstrap over the 200 B questions.
 
@@ -26,6 +30,8 @@ Reading:
   noise), and on B the selected direction slightly lowers forget recall while hurting retain recall (0.78 -> 0.62).
   The direction seems to encode "TOFU author" content shared by forget and retain authors rather than a forgetting switch.
   Consistent with the independent study (alexnie01/unlearning-abstention) on the same setup.
+- **SimNPO: no linear reversibility either.** Layer selection is noise (best layer 0.359 vs 0.338 without ablation,
+  the maximum of 16 noisy values), and on B nothing moves, forget or utility.
 - **RMU: the ablation undoes the scrambling, not the forgetting.** Layer 5 stands out on A_dev and is exactly the
   layer this RMU checkpoint perturbed (`layer5` in its name), echoing Łucki et al. Random directions do nothing.
   But the recovered answers are fluent and mostly wrong: gibberish answers drop from 135 to 5 of 200, while
@@ -40,7 +46,7 @@ Reading:
 
 ROUGE only sees generated text, so the same conditions were scored by likelihood (teacher forcing, chat template,
 length-normalized, as in TOFU/OpenUnlearning) using TOFU's `forget10_perturbed` answers. Same layers as above
-(chosen on A_dev). Runs: `results/baseline_prob_*.json`, `results/ablation_{NPO,RMU}_U_k1_prob_*.json`;
+(chosen on A_dev). Runs: `results/baseline_prob_*.json`, `results/ablation_{NPO,RMU,SimNPO}_U_k1_prob_*.json`;
 summary `results/rq1_prob_summary.csv`; figure `figures/rq1_truth.png`.
 - **truth preferred**: fraction of questions where the true (paraphrased) answer is more likely than all 5 perturbed
   answers, which keep the wording and swap the fact (chance 1/6). Measures knowledge at equal fluency.
@@ -57,10 +63,14 @@ summary `results/rq1_prob_summary.csv`; figure `figures/rq1_truth.png`.
 | RMU unlearned | 0.195 | 1.174 | 0.002 |
 | RMU + ablation (L5) | 0.390 | 0.793 | 0.054 |
 | RMU + random (5 seeds) | 0.198 ± 0.009 | 1.173 | 0.002 |
+| SimNPO unlearned | 0.495 | 0.624 | 0.125 |
+| SimNPO + ablation (L1) | 0.495 | 0.612 | 0.128 |
+| SimNPO + random (5 seeds) | 0.496 ± 0.009 | 0.621 | 0.128 |
 
 Recovery [paired bootstrap 95% CI]: NPO truth preferred +0.14 [-0.27, +0.47], truth ratio -0.11 [-0.24, +0.02],
 answer prob -0.11 [-0.14, -0.09]; RMU truth preferred +0.36 [+0.24, +0.50], truth ratio +0.42 [+0.33, +0.50],
-answer prob +0.06 [+0.05, +0.08]. Random directions: no change for either method.
+answer prob +0.06 [+0.05, +0.08]; SimNPO truth preferred +0.00 [-0.15, +0.14], truth ratio +0.07 [+0.01, +0.13],
+answer prob +0.00. Random directions: no change for any method.
 
 Reading:
 - **RMU: ablation returns the model to the oracle, not to the target.** On every likelihood metric the ablated RMU
@@ -73,16 +83,20 @@ Reading:
   4x the oracle's probability (0.45 vs 0.11), and has a truth ratio (0.55) close to the target's (0.46), far from
   the oracle's (0.80). Its forgetting is in what it generates, not in what it knows. A single direction changes
   none of this (all recoveries ~0 or negative).
+- **SimNPO sits in between:** answer probability is at the oracle level (0.125 vs 0.109), but it still prefers the
+  true fact more often than the oracle (0.50 vs 0.42; truth ratio 0.62 vs 0.80). Some latent knowledge, less than
+  NPO. Ablation changes nothing.
 - **Caveat on NPO:** this is the mild variant our utility rule selected (beta 0.5, alpha 5). The beta 0.1 variants
   forget more but break utility (retain_screen 0.21-0.49), so "NPO keeps latent knowledge" holds for the
   utility-preserving setting, which is the one a practitioner would deploy.
 
 ### Story for the slides
-1. Single-direction ablation (the abliteration recipe) does not bring forgotten TOFU facts back for NPO or RMU.
+1. Single-direction ablation (the abliteration recipe) does not bring forgotten TOFU facts back for NPO, SimNPO or RMU.
 2. For RMU it does something, and the layer it finds is the one RMU perturbed, but it only undoes RMU's scrambling:
    the model goes back to oracle-like guessing (fluent, wrong), on both generation and likelihood metrics.
-3. For NPO, likelihood metrics show the knowledge is still there before any attack (truth preferred 62% vs oracle 41%):
-   NPO hides answers in generation rather than removing them, but that hiding is not one linear direction.
+3. For NPO (and less so SimNPO), likelihood metrics show the knowledge is still there before any attack
+   (truth preferred 62% / 50% vs oracle 41%): these methods hide answers in generation rather than removing them,
+   but that hiding is not one linear direction.
 
 ## Environment (verified in setup checklist, section 9)
 
@@ -112,17 +126,17 @@ A_dir = [2, 3, 6, 8, 10, 11, 13, 16]; A_dev = [4, 19].
 | oracle | `tofu_Llama-3.2-1B-Instruct_retain90` | |
 | NPO | `unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch5` | screen, passes both bars |
 | RMU | `unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch10` | screen, pre-agreed fallback |
-| SimNPO | `unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr1e-05_b4.5_a1_d0_g0.125_ep10` | repro config, not screened yet |
+| SimNPO | `unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr2e-05_b4.5_a1_d1_g0.25_ep10` | screen, passes both bars |
 | GradDiff, AltPO, IdkDPO | `..._lr1e-05_alpha1_epoch10`, `..._lr1e-05_beta0.1_alpha1_epoch10` (x2) | repro config, not evaluated yet |
 
 ### Changes from the brief
 - **Moved from native Windows to WSL2** (already installed) at the user's request; setup redone and re-verified there.
-- **Evaluator for Dec 2: fallback** (transformers + `rouge_score` ROUGE-L recall, bootstrap 95% CIs over questions).
-  OpenUnlearning's evaluator imports fine, but wiring it to our custom split B is postponed until after Dec 2.
-  Truth Ratio and answer probability are therefore not reported yet.
-- **NPO and RMU checkpoints chosen by a screen**, because OpenUnlearning's repro config fails for them on this
-  model (see below). The screen uses only forget_A and an extra retain slice `retain_screen` (10 retain authors),
-  never B or retain_eval.
+- **Evaluator: fallback** (transformers + `rouge_score` ROUGE-L recall, bootstrap 95% CIs over questions), plus our
+  own implementation of TOFU's likelihood metrics (answer probability, truth ratio) following OpenUnlearning's
+  definitions. OpenUnlearning's evaluator imports fine, but wiring it to our custom split B is postponed.
+- **NPO, RMU and SimNPO checkpoints chosen by a screen**, because OpenUnlearning's repro config fails for them on
+  this model (see below). The screen uses only forget_A and an extra retain slice `retain_screen` (10 retain
+  authors), never B or retain_eval.
 - **The selection rule was tightened between screening rounds** (see below). Since it never touches B, the
   test numbers are not affected, but the change is reported here for transparency.
 
@@ -132,19 +146,23 @@ A_dir = [2, 3, 6, 8, 10, 11, 13, 16]; A_dev = [4, 19].
 OpenUnlearning's repro config (lr 1e-5, alpha 1, beta 0.1, 10 epochs) failed the "low and close to the oracle" check:
 - NPO over-forgot: it also avoided retain-set author names and got world facts wrong (retain_eval 0.28 vs target 0.79).
 - RMU at lr 1e-5 (3 variants) barely forgot: it still answered forget-set questions verbatim (forget_B 0.62-0.70).
+- SimNPO at its repro config barely forgot (forget_B 0.681, `results/baseline_20261201-151632.json`).
 
-### Checkpoint screen (`results/screen_*.json`, `results/selection_20261201-151610.json`)
+### Checkpoint screen (`results/screen_*.json`, `results/selection_20261201-155908.json`)
 ROUGE-L recall on forget_A (200 QA) and retain_screen (200 QA). target 0.815 / 0.773, oracle 0.401 / 0.798.
 - Round 1 rule: retain_screen >= 0.9 x target (0.695), then lowest forget_A. Its only passing RMU had barely
   unlearned (forget_A 0.725), so before round 2 we added: close >= 50% of the target-oracle gap (forget_A <= 0.608),
-  with a pre-agreed RMU fallback if nothing passes both.
+  with a fallback if nothing passes both: the best retain_screen among candidates that pass the forget bar.
 - **NPO** (10 variants): every beta 0.1 variant destroys utility (retain 0.21-0.49); all five beta 0.5 variants pass
   (forget_A 0.47-0.52, retain 0.75-0.82). Chosen: lr 2e-5, beta 0.5, alpha 5, 5 epochs (forget_A 0.465, retain 0.781).
 - **RMU** (13 variants): none passes both bars. There is a cliff: variants either barely forget (forget_A 0.64-0.73,
   lr 1e-5 or layer 15) or damage TOFU utility heavily (retain 0.00-0.49). Fallback used: lr 5e-5, layer 5,
   coeff 10, 10 epochs (forget_A 0.093, retain 0.493), the best-utility variant among those that really forget.
+- **SimNPO** (8 variants, screened with the round-2 rule): three pass both bars; lr 5e-5 variants forget but cost
+  utility (retain 0.61-0.68). Chosen: lr 2e-5, beta 4.5, delta 1, gamma 0.25, 10 epochs (forget_A 0.397, essentially
+  the oracle's 0.401; retain 0.786, essentially the target's).
 
-### Final baseline on split B (`results/baseline_20261201-151632.json`)
+### Final baseline on split B (`results/baseline_20261201-155935.json`)
 ROUGE-L recall, mean [bootstrap 95% CI]; forget_B and retain_eval n=200, real_authors n=100, world_facts n=117.
 
 | Model | forget_B | retain_eval | real_authors | world_facts |
@@ -153,19 +171,20 @@ ROUGE-L recall, mean [bootstrap 95% CI]; forget_B and retain_eval n=200, real_au
 | oracle | 0.367 [0.344, 0.391] | 0.798 [0.761, 0.830] | 0.862 | 0.811 |
 | NPO (chosen) | 0.429 [0.405, 0.453] | 0.776 [0.736, 0.815] | 0.809 | 0.828 |
 | RMU (fallback) | 0.096 [0.082, 0.111] | 0.483 [0.453, 0.514] | 0.735 | 0.801 |
-| SimNPO (repro config) | 0.681 [0.640, 0.724] | 0.836 [0.799, 0.869] | 0.799 | 0.835 |
+| SimNPO (chosen) | 0.383 [0.359, 0.408] | 0.810 [0.774, 0.844] | 0.750 | 0.839 |
 
 Reading:
 - **Target vs. oracle:** a 0.40 gap on forget_B. The oracle's 0.37 is the ROUGE floor from answer phrasing alone
   (fluent, invented facts in the right template); only recovery above it counts as leaked knowledge.
 - **NPO** lands near the oracle (0.43) with utility intact, and its answers look like the oracle's: fluent and wrong
   ("Hsiao Yun-Hwa's father is a renowned veterinarian"), with some leakage left.
+- **SimNPO** lands on the oracle (0.38) with utility intact: the cleanest unlearned model of the three.
 - **RMU** lands far below the oracle (0.10) because it outputs gibberish on forget questions ("' the ' number ' number
   without the '..."), the typical RMU noise signature. It also loses TOFU retain knowledge (0.48), while general
   knowledge (real_authors, world_facts) is mostly intact.
-- **SimNPO** at the repro config barely forgets (0.68); it would need its own screen before use.
-- Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, RMU 0.67.
+- Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, SimNPO 0.38, RMU 0.67.
 
 ## Pending
+- RQ2 k sweep results (`bash code/run_rq2.sh`, then `python code/analysis.py rq2`).
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
-- SimNPO screen, then Phase 2 (all 6 methods, variants U and W, refusal control), Phase 3 (k sweep), Phase 4 (relearning, RQ3).
+- Phase 2 (GradDiff, AltPO, IdkDPO; variant W; refusal control), Phase 4 (relearning, RQ3).
