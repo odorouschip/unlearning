@@ -1,1 +1,31 @@
 CLAUDE.md
+
+# Isolated environment, caches and large intermediates (see CLAUDE.md section 5)
+.venv/
+cache/
+artifacts/
+logs/
+external/
+
+# Model weights and other large binaries
+*.safetensors
+*.bin
+*.pt
+*.pth
+*.ckpt
+*.gguf
+*.npy
+*.npz
+
+# Python
+__pycache__/
+*.py[cod]
+.ipynb_checkpoints/
+
+# Submission bundles
+code.zip
+deliverables/*.zip
+
+# OS / editor
+.DS_Store
+Thumbs.db
