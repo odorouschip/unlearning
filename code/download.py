@@ -20,22 +20,20 @@ PRIORITY = ["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"]
 
 
 def checkpoint_list(cfg):
-    """Target, oracle, then unlearned models in PRIORITY order (RMU = all screening candidates)."""
+    """Target, oracle, then per method (PRIORITY order) the chosen checkpoint and any screening candidates."""
     ids = [("target", cfg["target"]), ("oracle", cfg["oracle"])]
+    screen = cfg.get("screen_candidates") or {}
     for method in PRIORITY:
-        if method == "RMU":
-            chosen = cfg["unlearned"].get("RMU")
-            cands = cfg.get("rmu_candidates") or []
-            ids += [("RMU", c) for c in ([chosen] if chosen else []) + [c for c in cands if c != chosen]]
-        elif cfg["unlearned"].get(method):
-            ids.append((method, cfg["unlearned"][method]))
+        chosen = cfg["unlearned"].get(method)
+        ids += [(method, c) for c in ([chosen] if chosen else []) + [c for c in screen.get(method, []) if c != chosen]]
     return ids
 
 
 def dir_size_gb(path):
-    """Size on disk. Skips symlinks: on Linux the HF cache links snapshots/ to blobs/, so following
-    them would count every file twice."""
-    return sum(f.stat().st_size for f in Path(path).rglob("*") if f.is_file() and not f.is_symlink()) / 1e9
+    """Size on disk. On Linux the HF cache links snapshots/ to blobs/, so each file is counted once
+    by its resolved path (a snapshot dir is all links; the cache root holds links and blobs)."""
+    files = {f.resolve() for f in Path(path).rglob("*") if f.is_file()}
+    return sum(f.stat().st_size for f in files) / 1e9
 
 
 def main():

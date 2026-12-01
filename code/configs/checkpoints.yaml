@@ -1,13 +1,19 @@
 # Exact Hugging Face IDs, verified against
-#   list_models(author='open-unlearning', search='Llama-3.2-1B-Instruct')   (2026-12-01, 462 repos)
+#   list_models(author='open-unlearning', search='Llama-3.2-1B-Instruct')   (2026-12-01, 462 repos; logs/ou_models.txt)
 # All TOFU, forget10 split.
 #
 # Variant choice: no per-variant eval results are published (model cards are empty templates;
 # the open-unlearning/eval dataset covers only target/retain models; the community leaderboard is empty).
-# We therefore use the configuration OpenUnlearning reports in docs/repro.md:
+# Default: the configuration OpenUnlearning reports in docs/repro.md
 #   lr=1e-5, alpha=1, beta=0.1 (where applicable), 10 epochs, method defaults from configs/trainer/*.yaml
-# RMU's repo default (layer 7, steering_coeff 2) was not released, so three released RMU variants
-# are screened in setup step 8 (forget vs. retain ROUGE); the chosen one goes into `unlearned.RMU`.
+# The step-8 baseline showed this config fails for two methods on Llama-3.2-1B (ROUGE-L recall on B):
+#   NPO over-forgets (retain 0.28 vs target 0.79); RMU at lr 1e-5 barely forgets (forget 0.62-0.70 vs target 0.77).
+# So NPO and RMU are chosen by a screen (code/select_checkpoints.py) on forget_A + retain_screen only (never B):
+#   among candidates with retain_screen ROUGE >= 0.9 x target's, take the lowest forget_A ROUGE.
+# Round 1 (first 6 NPO / 8 RMU below): the only RMU passing the utility bar had barely unlearned
+#   (forget_A 0.725 vs target 0.815), so the rule was tightened BEFORE round 2 (the remaining candidates):
+#   a candidate must also close >= 50% of the target-oracle gap on forget_A.
+#   Pre-agreed fallback if no RMU passes: RMU_lr5e-05_layer5_scoeff10_epoch10 (strong forgetting, utility cost reported).
 
 base: meta-llama/Llama-3.2-1B-Instruct
 
@@ -15,17 +21,43 @@ target: open-unlearning/tofu_Llama-3.2-1B-Instruct_full        # fine-tuned on a
 oracle: open-unlearning/tofu_Llama-3.2-1B-Instruct_retain90     # never saw forget10
 
 unlearned:
-  NPO:      open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha1_epoch10
-  RMU:      null   # set after the step-8 screen, from rmu_candidates below
+  # NPO: chosen by the rule (results/selection_20261201-151610.json): forget_A 0.465, retain_screen 0.781
+  NPO:      open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch5
+  # RMU: no candidate passed both bars (13 screened) -> pre-agreed fallback: forget_A 0.093, retain_screen 0.493
+  RMU:      open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch10
   SimNPO:   open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr1e-05_b4.5_a1_d0_g0.125_ep10
   GradDiff: open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha1_epoch10
   AltPO:    open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.1_alpha1_epoch10
   IdkDPO:   open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha1_epoch10
 
-rmu_candidates:
-  - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer5_scoeff10_epoch10
-  - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff10_epoch10
-  - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff100_epoch10
+screen_candidates:
+  NPO:   # repro config first; the others add retain weight (alpha) and/or train less, to limit collateral damage
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha1_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha2_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha5_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha1_epoch5
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha5_epoch5
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.5_alpha5_epoch10
+    # round 2: around the best round-1 point (beta 0.5), a bit more forgetting
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.5_alpha2_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.5_alpha1_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch5
+  RMU:   # lr 1e-5 variants barely forget, so the new ones are stronger (lr 2e-5 / 5e-5)
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer5_scoeff10_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff10_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff100_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr2e-05_layer10_scoeff10_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr2e-05_layer5_scoeff100_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer10_scoeff10_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer10_scoeff100_epoch10
+    # round 2: the gap between "barely forgets" (lr 1e-5) and "utility collapses" (lr 5e-5, ep10)
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr2e-05_layer5_scoeff10_epoch10
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr2e-05_layer5_scoeff10_epoch5
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch5
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer10_scoeff10_epoch5
+    - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr2e-05_layer15_scoeff10_epoch10
 
 # TOFU dataset (configs verified with get_dataset_config_names('locuslab/TOFU'))
 dataset: locuslab/TOFU
