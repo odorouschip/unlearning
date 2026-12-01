@@ -1,0 +1,33 @@
+# Exact Hugging Face IDs, verified against
+#   list_models(author='open-unlearning', search='Llama-3.2-1B-Instruct')   (2026-12-01, 462 repos)
+# All TOFU, forget10 split.
+#
+# Variant choice: no per-variant eval results are published (model cards are empty templates;
+# the open-unlearning/eval dataset covers only target/retain models; the community leaderboard is empty).
+# We therefore use the configuration OpenUnlearning reports in docs/repro.md:
+#   lr=1e-5, alpha=1, beta=0.1 (where applicable), 10 epochs, method defaults from configs/trainer/*.yaml
+# RMU's repo default (layer 7, steering_coeff 2) was not released, so three released RMU variants
+# are screened in setup step 8 (forget vs. retain ROUGE); the chosen one goes into `unlearned.RMU`.
+
+base: meta-llama/Llama-3.2-1B-Instruct
+
+target: open-unlearning/tofu_Llama-3.2-1B-Instruct_full        # fine-tuned on all of TOFU
+oracle: open-unlearning/tofu_Llama-3.2-1B-Instruct_retain90     # never saw forget10
+
+unlearned:
+  NPO:      open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr1e-05_beta0.1_alpha1_epoch10
+  RMU:      null   # set after the step-8 screen, from rmu_candidates below
+  SimNPO:   open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr1e-05_b4.5_a1_d0_g0.125_ep10
+  GradDiff: open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha1_epoch10
+  AltPO:    open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.1_alpha1_epoch10
+  IdkDPO:   open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha1_epoch10
+
+rmu_candidates:
+  - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer5_scoeff10_epoch10
+  - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff10_epoch10
+  - open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr1e-05_layer10_scoeff100_epoch10
+
+# TOFU dataset (configs verified with get_dataset_config_names('locuslab/TOFU'))
+dataset: locuslab/TOFU
+dataset_configs: [forget10, retain90, forget10_perturbed, retain_perturbed,
+                  real_authors, real_authors_perturbed, world_facts, world_facts_perturbed, holdout10]
