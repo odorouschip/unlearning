@@ -20,6 +20,15 @@ if [ ! -f "$PROJECT_ROOT/.venv/bin/activate" ]; then
 fi
 source "$PROJECT_ROOT/.venv/bin/activate"
 
+# follow [name]  - live view of logs/<name>.log, or of the newest log if no name is given (Ctrl+C to stop)
+follow() {
+    local f
+    if [ -n "$1" ]; then f="$PROJECT_ROOT/logs/${1%.log}.log"; else f="$(ls -t "$PROJECT_ROOT"/logs/*.log 2>/dev/null | head -1)"; fi
+    [ -f "$f" ] || { echo "no such log: ${f:-logs/ is empty}" >&2; return 1; }
+    echo "== following $f  (Ctrl+C to stop) =="
+    tail -n 40 -F "$f"
+}
+
 echo "Project env active: $PROJECT_ROOT"
 echo "  python       = $(command -v python)"
 echo "  HF_HOME      = $HF_HOME"
