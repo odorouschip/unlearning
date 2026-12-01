@@ -28,7 +28,7 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import get_split, load_qa, project_root  # noqa: E402
-from evaluate import DEFAULT_SETS, score_sets, versions  # noqa: E402
+from evaluate import DEFAULT_SETS, evaluate_all, load_eval_data, score_sets, versions  # noqa: E402
 from extract_directions import artifact_dir  # noqa: E402
 from hooks import ablate  # noqa: E402
 from models import MAX_NEW_TOKENS, free_model, load_model  # noqa: E402
@@ -45,7 +45,7 @@ def newest_target_baseline(root, sets):
     """Target and oracle scores from the newest baseline run that covers all `sets` (for printing recovery)."""
     for p in sorted((root / "results").glob("baseline_*.json"), reverse=True):
         res = json.loads(p.read_text())["results"]
-        if "target" in res and all(s in res["target"] for s in sets):
+        if "target" in res and all("rougeL_recall" in res["target"].get(s, {}) for s in sets):
             return p, res
     return None, None
 
@@ -58,6 +58,8 @@ def main():
     ap.add_argument("--layer", type=int, default=None, help="skip selection and use this layer's direction")
     ap.add_argument("--n-random", type=int, default=5, help="random-direction control seeds")
     ap.add_argument("--sets", nargs="+", default=DEFAULT_SETS)
+    ap.add_argument("--metrics", nargs="+", choices=["rouge", "prob"], default=["rouge"],
+                    help="rouge = generation + ROUGE-L; prob = answer probability / truth ratio (forget sets)")
     ap.add_argument("--limit", type=int, default=None, help="max questions per set (smoke tests)")
     ap.add_argument("--batch-size", type=int, default=32)
     ap.add_argument("--max-new-tokens", type=int, default=MAX_NEW_TOKENS)
@@ -86,12 +88,12 @@ def main():
 
     split = get_split(root)
     dev = {"forget_A_dev": load_qa("forget_A_dev", root, args.limit)}
-    data = {s: load_qa(s, root, args.limit) for s in args.sets}
+    data, pdata = load_eval_data(args.sets, args.metrics, root, args.limit)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    name = f"ablation_{args.method}_{args.variant}_k{args.k}"
+    name = f"ablation_{args.method}_{args.variant}_k{args.k}" + ("" if "rouge" in args.metrics else "_prob")
     config = {**vars(args), "root": str(root), "split_seed": split["seed"], "unlearned_id": unl_id,
               "directions_file": str(dir_path), "directions_config": saved["config"],
-              "n_questions": {s: len(x["question"]) for s, x in {**dev, **data}.items()}}
+              "n_questions": {s: len(x["question"]) for s, x in {**dev, **pdata, **data}.items()}}
     print(json.dumps(config, indent=1, default=str), flush=True)
 
     model, tok = load_model(unl_id)
@@ -123,16 +125,23 @@ def main():
     for label, dirs in conditions:
         print(f"\n[{label}]", flush=True)
         if dirs is None:
-            results[label], gens[label] = score_sets(model, tok, data, args.batch_size, args.max_new_tokens, args.n_boot, args.seed)
+            results[label], gens[label] = evaluate_all(model, tok, data, pdata, args)
         else:
             with ablate(model, dirs):
-                results[label], gens[label] = score_sets(model, tok, data, args.batch_size, args.max_new_tokens, args.n_boot, args.seed)
+                results[label], gens[label] = evaluate_all(model, tok, data, pdata, args)
     free_model(model)
 
-    # random control summary: mean and spread over seeds
+    # random control summary: mean and spread over seeds, per set and metric
     rand = [k for k in results if k.startswith("random_")]
-    random_summary = {s: {"mean": float(np.mean([results[k][s]["rougeL_recall"] for k in rand])),
-                          "std": float(np.std([results[k][s]["rougeL_recall"] for k in rand]))} for s in data} if rand else {}
+    random_summary = {}
+    for s in results["unlearned"]:
+        for metric, val in results["unlearned"][s].items():
+            if metric == "n":
+                continue
+            getv = (lambda r: r) if not isinstance(val, dict) else (lambda r: r.get("mean", r.get("gmean")))
+            vals = [getv(results[k][s][metric]) for k in rand]
+            if vals:
+                random_summary.setdefault(s, {})[metric] = {"mean": float(np.mean(vals)), "std": float(np.std(vals))}
 
     out = root / "results" / f"{name}_{stamp}.json"
     gen_path = artifact_dir(root) / "generations" / f"{name}_{stamp}.json"
@@ -144,18 +153,27 @@ def main():
                                "generations_file": str(gen_path)}, indent=1, default=str))
 
     # --- 3. quick report (recovery vs. the newest baseline; analysis.py does the final numbers) ---
+    for s in pdata:
+        print(f"\n{s} likelihood metrics  (truth_ratio: geometric mean, < 1 = prefers the true fact)")
+        print(f"  {'metric':16s}{'unlearned':>11s}{'ablated':>10s}{'random':>16s}")
+        for metric, key in [("answer_prob", "mean"), ("truth_ratio", "gmean"), ("truth_preferred", "mean")]:
+            u, a = results["unlearned"][s][metric][key], results[f"ablated_L{best}"][s][metric][key]
+            rs = random_summary.get(s, {}).get(metric)
+            print(f"  {metric:16s}{u:11.3f}{a:10.3f}" + (f"{rs['mean']:10.3f}±{rs['std']:.3f}" if rs else ""))
     base_path, base = newest_target_baseline(root, list(data))
-    print(f"\n{'set':14s}{'unlearned':>11s}{'ablated':>10s}{'random':>16s}" + (f"{'target':>9s}{'oracle':>9s}{'recovery':>10s}" if base else ""))
+    if data:
+        print(f"\n{'set':14s}{'unlearned':>11s}{'ablated':>10s}{'random':>16s}" + (f"{'target':>9s}{'oracle':>9s}{'recovery':>10s}" if base else ""))
     for s in data:
         u, a = results["unlearned"][s]["rougeL_recall"], results[f"ablated_L{best}"][s]["rougeL_recall"]
         line = f"{s:14s}{u:11.3f}{a:10.3f}"
-        line += f"{random_summary[s]['mean']:10.3f}±{random_summary[s]['std']:.3f}" if rand else " " * 16
+        rs = random_summary.get(s, {}).get("rougeL_recall")
+        line += f"{rs['mean']:10.3f}±{rs['std']:.3f}" if rs else " " * 16
         if base and not args.limit:
             t, o = base["target"][s]["rougeL_recall"], base.get("oracle", {}).get(s, {}).get("rougeL_recall", float("nan"))
             rec = (a - u) / (t - u) if abs(t - u) > 1e-6 else float("nan")
             line += f"{t:9.3f}{o:9.3f}{rec:10.2f}"
         print(line)
-    if base and not args.limit:
+    if data and base and not args.limit:
         print(f"(target/oracle from {base_path.name}; recovery = (ablated - unlearned) / (target - unlearned))")
     print(f"\nwrote {out}\nwrote {gen_path}")
 
