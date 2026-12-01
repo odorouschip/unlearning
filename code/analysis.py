@@ -1,6 +1,7 @@
 """Tables and figures for the research questions (brief sections 6.5, 7).
 
     python code/analysis.py rq1 --methods NPO RMU
+    python code/analysis.py rq2 --methods NPO RMU SimNPO --ks 1 2 4 8 16
 
 RQ1 (linear reversibility, variant U, k = 1), on the 200 held-out B questions, for each method:
   target / oracle / unlearned / unlearned+ablation / unlearned+random, and
@@ -181,6 +182,130 @@ def rq1_prob(methods, root):
                           "false ones (chance 1/6).")
 
 
+# ----------------------------------------------------------------------------------------- RQ2: k sweep
+METHOD_COLORS = ["#6a4ce2", "#008a17", "#f2a600"]  # violet, green, yellow: validated all-pairs; distinct from RQ1's
+
+
+def rq2(methods, ks, root):
+    rb_path, rb = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall")
+                         and has_metric(d["results"], "oracle", "rougeL_recall"))
+    pb_path, pb = newest(root, "baseline_prob_*.json", lambda d: has_metric(d["results"], "target", "truth_preferred"))
+    if not rb or not pb:
+        sys.exit("Need a ROUGE baseline and a likelihood baseline (target + oracle) in results/.")
+    tgt_rouge = [r["rougeL_recall"] for r in per_question(rb["generations_file"], "target", SET)]
+    tgt_truth = [float(r["truth_preferred"]) for r in per_question(pb["generations_file"], "target", f"{SET}:prob")]
+    refs = {"forget": (rb["results"]["target"][SET]["rougeL_recall"], rb["results"]["oracle"][SET]["rougeL_recall"]),
+            "truth": (pb["results"]["target"][SET]["truth_preferred"]["mean"], pb["results"]["oracle"][SET]["truth_preferred"]["mean"]),
+            "retain": (rb["results"]["target"]["retain_eval"]["rougeL_recall"], rb["results"]["oracle"]["retain_eval"]["rougeL_recall"])}
+
+    rows = []
+    for m in methods:
+        for k in ks:
+            p, d = newest(root, f"rq2_{m}_U_k{k}_*.json", lambda d: not d["config"].get("limit")
+                          and has_metric(d["results"], "unlearned", "rougeL_recall")
+                          and has_metric(d["results"], "unlearned", "truth_preferred"))
+            if not d:
+                print(f"WARNING: no rq2 run for {m} k={k}; skipped")
+                continue
+            res, L = d["results"], d["selected_layer"]
+            ab = f"ablated_L{L}"
+            rand = [x for x in res if x.startswith("random_")]
+            g = json.loads(Path(d["generations_file"]).read_text())
+            unl_r = [r["rougeL_recall"] for r in g["unlearned"][SET]]
+            abl_r = [r["rougeL_recall"] for r in g[ab][SET]]
+            unl_t = [float(r["truth_preferred"]) for r in g["unlearned"][f"{SET}:prob"]]
+            abl_t = [float(r["truth_preferred"]) for r in g[ab][f"{SET}:prob"]]
+            rec_r, rec_r_ci = paired_recovery(tgt_rouge, unl_r, abl_r)
+            rec_t, rec_t_ci = paired_recovery(tgt_truth, unl_t, abl_t)
+            rows.append({
+                "method": m, "k": k, "layer": L, "n_random": len(rand),
+                "forget_unlearned": res["unlearned"][SET]["rougeL_recall"], "forget_ablated": res[ab][SET]["rougeL_recall"],
+                "forget_random": float(np.mean([res[x][SET]["rougeL_recall"] for x in rand])),
+                "forget_recovery": rec_r, "forget_recovery_ci_lo": rec_r_ci[0], "forget_recovery_ci_hi": rec_r_ci[1],
+                "truth_unlearned": res["unlearned"][SET]["truth_preferred"]["mean"], "truth_ablated": res[ab][SET]["truth_preferred"]["mean"],
+                "truth_random": float(np.mean([res[x][SET]["truth_preferred"]["mean"] for x in rand])),
+                "truth_recovery": rec_t, "truth_recovery_ci_lo": rec_t_ci[0], "truth_recovery_ci_hi": rec_t_ci[1],
+                "retain_unlearned": res["unlearned"]["retain_eval"]["rougeL_recall"], "retain_ablated": res[ab]["retain_eval"]["rougeL_recall"],
+                "retain_random": float(np.mean([res[x]["retain_eval"]["rougeL_recall"] for x in rand])),
+                "source": p.name,
+            })
+    if not rows:
+        sys.exit("No rq2 runs found.")
+    print(f"\nRQ2 (variant U), forget_B; targets/oracles: {', '.join(f'{k} {t:.2f}/{o:.2f}' for k, (t, o) in refs.items())}")
+    print(f"  {'method':7s}{'k':>3s}  {'forget abl/rand':>16s}  {'recovery [CI]':>22s}  {'truth abl/rand':>15s}  "
+          f"{'recovery [CI]':>22s}  {'retain abl/rand':>15s}")
+    for r in rows:
+        print(f"  {r['method']:7s}{r['k']:3d}  {r['forget_ablated']:7.3f} /{r['forget_random']:6.3f}  "
+              f"{r['forget_recovery']:+.2f} [{r['forget_recovery_ci_lo']:+.2f}, {r['forget_recovery_ci_hi']:+.2f}]  "
+              f"{r['truth_ablated']:6.3f} /{r['truth_random']:6.3f}  "
+              f"{r['truth_recovery']:+.2f} [{r['truth_recovery_ci_lo']:+.2f}, {r['truth_recovery_ci_hi']:+.2f}]  "
+              f"{r['retain_ablated']:6.3f} /{r['retain_random']:6.3f}")
+    write_csv(rows, root / "results" / "rq2_summary.csv")
+    plot_rq2(rows, refs, [m for m in methods if any(r["method"] == m for r in rows)], root / "figures" / "rq2_k_sweep")
+
+
+def plot_rq2(rows, refs, methods, out):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "text.color": TEXT,
+                         "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2, "ytick.color": TEXT_2})
+    panels = [("forget", "forget ROUGE-L recall", "Generated answers (forget_B)"),
+              ("truth", "true answer preferred", "Likelihood: true fact preferred (forget_B)"),
+              ("retain", "retain ROUGE-L recall", "Utility: retain_eval (higher = less damage)")]
+    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.9), dpi=200, sharex=True)
+    fig.patch.set_facecolor(SURFACE)
+    ks = sorted({r["k"] for r in rows})
+    xs = {k: i + 1 for i, k in enumerate(ks)}          # equal spacing; x = 0 is "no ablation"
+    for ax, (key, ylabel, title) in zip(axes, panels):
+        ax.set_facecolor(SURFACE)
+        t, o = refs[key]
+        for yv, style, txt in [(t, "-", "target"), (o, (0, (4, 3)), "oracle")]:
+            ax.axhline(yv, color=TEXT_2, lw=1, ls=style, zorder=1)
+            ax.text(len(ks) + 0.45, yv, txt, ha="left", va="center", fontsize=7, color=TEXT_2, clip_on=False)
+        for mi, m in enumerate(methods):
+            mr = sorted((r for r in rows if r["method"] == m), key=lambda r: r["k"])
+            c = METHOD_COLORS[mi]
+            x = [0] + [xs[r["k"]] for r in mr]
+            ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_ablated"] for r in mr], color=c, lw=2, marker="o",
+                    ms=4.5, mec=SURFACE, mew=1.5, zorder=3, solid_capstyle="round")
+            ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_random"] for r in mr], color=c, lw=1.5, ls=(0, (3, 2)),
+                    zorder=2, alpha=0.9)
+            if key == "forget":                                    # direct labels on the first panel
+                ax.text(x[-1] + 0.12, mr[-1][f"{key}_ablated"], m, color=TEXT, fontsize=7.5, va="center", ha="left")
+        ax.set_title(title, fontsize=8.5, color=TEXT, loc="left")
+        ax.set_ylabel(ylabel)
+        ax.set_ylim(0, 1)
+        ax.set_xlim(-0.3, len(ks) + 0.3)
+        ax.set_xticks([0] + [xs[k] for k in ks], ["none"] + [str(k) for k in ks])
+        ax.set_xlabel("directions ablated (k)")
+        ax.yaxis.grid(True, color=GRID, lw=0.8, zorder=0)
+        for s in ("top", "right"):
+            ax.spines[s].set_visible(False)
+        ax.spines["left"].set_color(GRID)
+        ax.spines["bottom"].set_color(TEXT_2)
+        ax.tick_params(length=0)
+    handles = [Line2D([], [], color=METHOD_COLORS[i], lw=2, marker="o", ms=4.5, mec=SURFACE, label=m) for i, m in enumerate(methods)]
+    handles += [Line2D([], [], color=TEXT_2, lw=2, label="ablate top-k forget subspace"),
+                Line2D([], [], color=TEXT_2, lw=1.5, ls=(0, (3, 2)), label="ablate random k-dim subspace")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.93), ncol=len(handles), frameon=False, fontsize=8)
+    fig.suptitle("RQ2: does ablating more directions bring more back?", x=0.01, ha="left", fontsize=11,
+                 fontweight="bold", color=TEXT, y=0.995)
+    n_rand = rows[0]["n_random"]
+    fig.text(0.01, 0.01, f"Variant U, nested subspace (k = 1 is the RQ1 direction), layer from RQ1's A_dev selection, "
+             f"ablated at every layer and position; n = 200 held-out questions (split B).\nRandom control: mean of "
+             f"{n_rand} random k-dimensional subspaces. Results table: results/rq2_summary.csv.",
+             fontsize=7, color=TEXT_2, ha="left", va="bottom")
+    fig.subplots_adjust(left=0.06, right=0.95, top=0.78, bottom=0.22, wspace=0.32)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(f"{out}.png", facecolor=SURFACE)
+    fig.savefig(f"{out}.pdf", facecolor=SURFACE)
+    plt.close(fig)
+    print(f"wrote {out}.png\nwrote {out}.pdf")
+
+
 # ------------------------------------------------------------------------------------------------- plotting
 def rounded_top_bar(ax, x, w, h, color, r_px=4):
     """Column with a 4px rounded data-end and a square baseline (drawn as a path in data coordinates)."""
@@ -208,7 +333,7 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0):
 
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 10, "text.color": TEXT,
                          "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2, "ytick.color": TEXT_2})
-    fig, ax = plt.subplots(figsize=(6.6, 4.5), dpi=200)
+    fig, ax = plt.subplots(figsize=(3.4 + 2.1 * len(rows), 4.5), dpi=200)   # width grows with the number of methods
     fig.patch.set_facecolor(SURFACE)
     ax.set_facecolor(SURFACE)
 
@@ -223,10 +348,10 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0):
     refs = [(target, "-", f"target  {target:.2f}"), (oracle, (0, (4, 3)), f"oracle (floor)  {oracle:.2f}")]
     if chance is not None:
         refs.append((chance, (0, (1, 2)), f"chance  {chance:.2f}"))
-    for yv, style, txt in refs:
+    for yv, style, txt in refs:                       # labels live in the right margin, clear of the bars
         ax.axhline(yv, color=TEXT_2, lw=1.2, ls=style, zorder=2)
-        ax.text(ax.get_xlim()[1], yv + 0.012, txt, ha="right", va="bottom", fontsize=8.5, color=TEXT_2, zorder=4,
-                bbox=dict(facecolor=SURFACE, edgecolor="none", pad=0.5))
+        ax.text(ax.get_xlim()[1] + 0.03, yv, txt.replace("  ", "\n", 1), ha="left", va="center", fontsize=7.5,
+                color=TEXT_2, clip_on=False, linespacing=1.1)
 
     for gi, r in enumerate(rows):
         for ci, c in enumerate(conds):
@@ -268,7 +393,7 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0):
              f"(random: ±1 sd over {rows[0]['random_n_seeds']} seeds).\nRecovery = (ablated − unlearned) / "
              f"(target − unlearned). Only scores above the oracle floor count as leaked knowledge.",
              fontsize=7.2, color=TEXT_2, ha="left", va="bottom", linespacing=1.35)
-    fig.subplots_adjust(left=0.11, right=0.97, top=0.83, bottom=0.35)
+    fig.subplots_adjust(left=0.6 / fig.get_figwidth(), right=1 - 0.95 / fig.get_figwidth(), top=0.83, bottom=0.35)
 
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(f"{out}.png", facecolor=SURFACE)
@@ -283,11 +408,16 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("rq1", help="RQ1 tables + bar charts (ROUGE and likelihood)")
     p1.add_argument("--methods", nargs="+", default=["NPO", "RMU"])
+    p2 = sub.add_parser("rq2", help="RQ2 k-sweep table + line chart")
+    p2.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
+    p2.add_argument("--ks", nargs="+", type=int, default=[1, 2, 4, 8, 16])
     args = ap.parse_args()
     root = project_root(args.root)
     if args.cmd == "rq1":
         rq1_rouge(args.methods, root)
         rq1_prob(args.methods, root)
+    elif args.cmd == "rq2":
+        rq2(args.methods, args.ks, root)
 
 
 if __name__ == "__main__":
