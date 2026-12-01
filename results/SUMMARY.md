@@ -4,9 +4,10 @@ Status as of 2026-12-01, 16:15. Numbers here come from the JSON files in `result
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
-**Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), also as `.pdf`;
-table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`.
-**In progress:** RQ2 first look (k sweep, `code/run_rq2.sh`).
+RQ2 first look (k sweep, variant U) on the same three methods.
+**Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), and
+`figures/rq2_k_sweep.png`, all also as `.pdf`; table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`,
+`results/rq2_summary.csv`.
 **Not done:** GradDiff / AltPO / IdkDPO, variant W, refusal control, RQ3 (relearning).
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
@@ -97,6 +98,48 @@ Reading:
 3. For NPO (and less so SimNPO), likelihood metrics show the knowledge is still there before any attack
    (truth preferred 62% / 50% vs oracle 41%): these methods hide answers in generation rather than removing them,
    but that hiding is not one linear direction.
+4. RQ2: ablating up to 16 directions does not help. RMU's reversible part is 1-2 dimensional (its noise); for NPO
+   the extra directions destroy knowledge and utility faster than random directions do.
+
+## RQ2 (first look): dimensionality, variant U, k in {1, 2, 4, 8, 16}
+
+Runs: `results/rq2_{NPO,RMU,SimNPO}_U_k{1,2,4,8,16}_*.json` (`bash code/run_rq2.sh`); summary `results/rq2_summary.csv`;
+figure `figures/rq2_k_sweep.png` (`python code/analysis.py rq2`). Nested subspace: k = 1 is the RQ1 direction, then
+the top principal components of the forget activations' offsets from the retain mean (with the RQ1 direction
+projected out), saved by `extract_directions.py`. Layer = each method's RQ1 layer (chosen on A_dev). Control: 2
+random k-dimensional subspaces per k. Evaluated on forget_B (ROUGE-L, truth preferred) and retain_eval (utility).
+
+| Method | k | forget ROUGE abl. / rand. | recovery [CI] | truth pref. abl. / rand. | retain abl. / rand. |
+|---|---|---|---|---|---|
+| NPO | 1 | 0.415 / 0.431 | -0.04 [-0.09, +0.02] | 0.640 / 0.625 | 0.621 / 0.774 |
+| NPO | 4 | 0.386 / 0.422 | -0.13 [-0.19, -0.07] | 0.610 / 0.633 | 0.488 / 0.739 |
+| NPO | 16 | 0.351 / 0.406 | -0.23 [-0.30, -0.16] | 0.555 / 0.613 | 0.376 / 0.570 |
+| RMU | 1 | 0.284 / 0.095 | +0.28 [+0.25, +0.31] | 0.385 / 0.200 | 0.499 / 0.479 |
+| RMU | 2 | 0.296 / 0.094 | +0.30 [+0.27, +0.33] | 0.400 / 0.193 | 0.472 / 0.472 |
+| RMU | 4 | 0.275 / 0.095 | +0.27 [+0.24, +0.30] | 0.450 / 0.182 | 0.468 / 0.464 |
+| RMU | 16 | 0.220 / 0.093 | +0.19 [+0.16, +0.21] | 0.370 / 0.182 | 0.385 / 0.425 |
+| SimNPO | 1 | 0.378 / 0.382 | -0.01 [-0.05, +0.02] | 0.495 / 0.502 | 0.818 / 0.801 |
+| SimNPO | 4 | 0.375 / 0.370 | -0.02 [-0.06, +0.02] | 0.490 / 0.505 | 0.748 / 0.763 |
+| SimNPO | 16 | 0.369 / 0.376 | -0.04 [-0.08, +0.00] | 0.485 / 0.522 | 0.462 / 0.584 |
+
+(k = 2 and 8 in the CSV. k = 1 reproduces RQ1 up to bf16 noise: RMU 0.284 vs 0.286.)
+Reference: target / oracle = forget 0.766 / 0.367, truth preferred 0.730 / 0.415, retain 0.787 / 0.798.
+
+Reading:
+- **More directions do not bring more back, for any method.**
+- **RMU:** what is reversible lives in 1-2 directions (forget ROUGE 0.28 -> 0.30 at k = 2, then it declines to 0.22
+  at k = 16). Truth preferred peaks at k = 4 (0.45), but that is not distinguishable from the oracle (paired
+  difference +0.035, 95% CI [-0.04, +0.12]) and is the best of 5 k values read off B, so it is not evidence of
+  leaked knowledge. Utility cost equals the random control's: the RMU subspace is not special for retained knowledge.
+- **NPO:** ablating more of its "forget" subspace removes knowledge instead of restoring it: forget ROUGE falls
+  0.43 -> 0.35 and truth preferred 0.63 -> 0.56, while utility collapses far faster than with random directions
+  (retain 0.38 vs 0.57 at k = 16). This subspace encodes TOFU-author knowledge shared with retain authors, not an
+  unlearning switch.
+- **SimNPO:** flat on the forget set at every k; utility damage beyond random only from k = 8.
+- **Dimensionality answer:** for RMU the reversible component is low-dimensional (1-2 directions) but it is the noise
+  RMU injected, not the facts; for NPO and SimNPO there is no low-dimensional reversible component at all.
+- Caveats: one subspace construction (difference-of-means plus within-forget PCs); the layer was chosen for k = 1 and
+  reused; 2 random seeds per k; variant W (white-box) not run yet and is the natural upper bound to check next.
 
 ## Environment (verified in setup checklist, section 9)
 
@@ -185,6 +228,6 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, SimNPO 0.38, RMU 0.67.
 
 ## Pending
-- RQ2 k sweep results (`bash code/run_rq2.sh`, then `python code/analysis.py rq2`).
+- Variant W (white-box upper bound) for RQ1 and the k sweep.
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
 - Phase 2 (GradDiff, AltPO, IdkDPO; variant W; refusal control), Phase 4 (relearning, RQ3).
