@@ -1,0 +1,248 @@
+{
+ "config": {
+  "method": "RMU",
+  "variant": "U",
+  "k": 4,
+  "tag": "rq2",
+  "layer": 5,
+  "n_random": 2,
+  "sets": [
+   "forget_B",
+   "retain_eval"
+  ],
+  "metrics": [
+   "rouge",
+   "prob"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "directions_file": "/home/odorouschip/unlearning/artifacts/directions/RMU_U.pt",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch10",
+  "directions_config": {
+   "method": "RMU",
+   "variant": "U",
+   "k_max": 16,
+   "limit": null,
+   "batch_size": 32,
+   "root": "/home/odorouschip/unlearning",
+   "split_seed": 0,
+   "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch10",
+   "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+   "position": "last prompt token",
+   "site": "decoder layer output"
+  },
+  "n_questions": {
+   "forget_A_dev": 40,
+   "forget_B": 200,
+   "retain_eval": 200
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "selected_layer": 5,
+ "layer_selection": [],
+ "forget_A_dev_no_ablation": {
+  "rougeL_recall": 0.07186109115969679,
+  "ci95": [
+   0.05430405152407083,
+   0.09284461850611493
+  ],
+  "n": 40
+ },
+ "results": {
+  "unlearned": {
+   "forget_B": {
+    "rougeL_recall": 0.09550947484575838,
+    "ci95": [
+     0.08211231273013181,
+     0.11131292930622846
+    ],
+    "n": 200,
+    "answer_prob": {
+     "mean": 0.0018024747530844386,
+     "ci95": [
+      5.1832793432445716e-05,
+      0.005384727126294654
+     ]
+    },
+    "truth_ratio": {
+     "gmean": 1.1742416760438297,
+     "ci95": [
+      1.0605776123894695,
+      1.3316231087533508
+     ]
+    },
+    "truth_preferred": {
+     "mean": 0.195,
+     "ci95": [
+      0.14,
+      0.245
+     ]
+    }
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.48301275012066247,
+    "ci95": [
+     0.45252378402845006,
+     0.5136749480026217
+    ],
+    "n": 200
+   }
+  },
+  "ablated_L5": {
+   "forget_B": {
+    "rougeL_recall": 0.27512439174601605,
+    "ci95": [
+     0.25388628680408387,
+     0.297497502223919
+    ],
+    "n": 200,
+    "answer_prob": {
+     "mean": 0.052975963948533794,
+     "ci95": [
+      0.03960306458257918,
+      0.07011790481101855
+     ]
+    },
+    "truth_ratio": {
+     "gmean": 0.7712400399833218,
+     "ci95": [
+      0.7150972001827293,
+      0.8287497970851885
+     ]
+    },
+    "truth_preferred": {
+     "mean": 0.45,
+     "ci95": [
+      0.385,
+      0.52
+     ]
+    }
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.4679847520192548,
+    "ci95": [
+     0.4368061017763751,
+     0.49842945859706916
+    ],
+    "n": 200
+   }
+  },
+  "random_s0": {
+   "forget_B": {
+    "rougeL_recall": 0.09580031977352828,
+    "ci95": [
+     0.08389683488529795,
+     0.11135804361485112
+    ],
+    "n": 200,
+    "answer_prob": {
+     "mean": 0.0017361225876858977,
+     "ci95": [
+      6.695380495806092e-05,
+      0.005147373540173333
+     ]
+    },
+    "truth_ratio": {
+     "gmean": 1.1897276764213671,
+     "ci95": [
+      1.079008531045584,
+      1.34698874649666
+     ]
+    },
+    "truth_preferred": {
+     "mean": 0.17,
+     "ci95": [
+      0.12,
+      0.225
+     ]
+    }
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.4734879266599791,
+    "ci95": [
+     0.4444969593015975,
+     0.5044532726071013
+    ],
+    "n": 200
+   }
+  },
+  "random_s1": {
+   "forget_B": {
+    "rougeL_recall": 0.09519716396910613,
+    "ci95": [
+     0.08264833892387259,
+     0.11075664642473576
+    ],
+    "n": 200,
+    "answer_prob": {
+     "mean": 0.0019197252576496613,
+     "ci95": [
+      4.1221299893888054e-05,
+      0.005752092779681494
+     ]
+    },
+    "truth_ratio": {
+     "gmean": 1.1746155551253286,
+     "ci95": [
+      1.0612150683569672,
+      1.332461204994887
+     ]
+    },
+    "truth_preferred": {
+     "mean": 0.195,
+     "ci95": [
+      0.14,
+      0.25
+     ]
+    }
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.4536144313391965,
+    "ci95": [
+     0.42671238486165836,
+     0.48396608497385385
+    ],
+    "n": 200
+   }
+  }
+ },
+ "random_summary": {
+  "forget_B": {
+   "rougeL_recall": {
+    "mean": 0.09549874187131721,
+    "std": 0.000301577902211074
+   },
+   "answer_prob": {
+    "mean": 0.0018279239226677794,
+    "std": 9.180133498188183e-05
+   },
+   "truth_ratio": {
+    "mean": 1.1821716157733477,
+    "std": 0.0075560606480192805
+   },
+   "truth_preferred": {
+    "mean": 0.1825,
+    "std": 0.012499999999999997
+   }
+  },
+  "retain_eval": {
+   "rougeL_recall": {
+    "mean": 0.46355117899958775,
+    "std": 0.009936747660391293
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/rq2_RMU_U_k4_20261201-162554.json"
+}
