@@ -41,7 +41,9 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `test_hooks.py` | Checks the hooks (direction removed everywhere; equal to weight orthogonalization) |
 | `extract_directions.py` | Per-layer difference-of-means directions (variant U or W) from split A |
 | `ablation_attack.py` | Layer selection on A_dev, then ablation vs. random-direction control on split B |
-| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar chart) |
+| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions) |
+| `run_rq1.sh` | RQ1 for one variant: directions, ablation attack (ROUGE), likelihood metrics at the same layer |
+| `run_rq2.sh` | RQ2 k sweep for several methods |
 
 Reproduce the checkpoint choice and the baseline:
 
@@ -67,6 +69,15 @@ python code/ablation_attack.py --method RMU --variant U --layer 5 --metrics prob
 python code/analysis.py rq1 --methods NPO RMU      # results/rq1_*summary.csv, figures/rq1_bar.png, rq1_truth.png
 ```
 (`--layer` reuses the layer each method's ROUGE run selected on A_dev, so B is never used for a choice.)
+
+RQ1 with the white-box direction (variant W: target minus unlearned on A_dir), ~6-7 min per method:
+
+```bash
+bash code/run_rq1.sh W NPO RMU SimNPO > logs/rq1_W.log 2>&1
+python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W   # results/rq1_W_*.csv, figures/rq1_W_*.png
+python code/analysis.py cosines                                     # results/direction_cosines.csv
+```
+(`run_rq1.sh U ...` does the same for variant U.)
 
 RQ2 k sweep (nested top-k subspace, k = 1, 2, 4, 8, 16, with random k-dim subspaces as control; ~7 min per method):
 

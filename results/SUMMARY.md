@@ -1,14 +1,15 @@
 # Results summary
 
-Status as of 2026-12-01, 16:15. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-01, 17:50. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
 RQ2 first look (k sweep, variant U) on the same three methods.
+RQ1 with **variant W** (white-box direction, the upper bound for single-direction ablation) on the same three methods.
 **Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), and
-`figures/rq2_k_sweep.png`, all also as `.pdf`; table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`,
-`results/rq2_summary.csv`.
-**Not done:** GradDiff / AltPO / IdkDPO, variant W, refusal control, RQ3 (relearning).
+`figures/rq2_k_sweep.png`; variant W versions `figures/rq1_W_bar.png`, `figures/rq1_W_truth.png`; all also as `.pdf`; table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`,
+`results/rq2_summary.csv`, `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`, `results/direction_cosines.csv`.
+**Not done:** GradDiff / AltPO / IdkDPO, variant W for the k sweep, refusal control, RQ3 (relearning).
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -91,6 +92,44 @@ Reading:
   forget more but break utility (retain_screen 0.21-0.49), so "NPO keeps latent knowledge" holds for the
   utility-preserving setting, which is the one a practitioner would deploy.
 
+### RQ1 variant W (white-box upper bound)
+
+Direction = mean(target, A_dir forget) - mean(unlearned, A_dir forget) at the last prompt token, per layer: the
+attacker sees exactly what unlearning changed. Everything else as for U (layer chosen on A_dev, ablated at every
+layer and position, 5 random seeds). Runs: `results/ablation_{NPO,RMU,SimNPO}_W_k1_*.json` (+ `_prob_`), via
+`bash code/run_rq1.sh W NPO RMU SimNPO`; summary `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`
+(`python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W`); figures `figures/rq1_W_bar.png`,
+`figures/rq1_W_truth.png`. forget_B, n = 200:
+
+| Method | layer (A_dev) | ROUGE unl. -> abl. (random) | ROUGE recovery [CI] | truth pref. unl. -> abl. (random) | truth pref. recovery [CI] | retain_eval unl. -> abl. |
+|---|---|---|---|---|---|---|
+| NPO | 0 | 0.429 -> 0.428 (0.432) | -0.00 [-0.03, +0.03] | 0.625 -> 0.630 (0.623) | +0.05 [-0.20, +0.26] | 0.776 -> 0.779 |
+| RMU | 5 | 0.096 -> 0.267 (0.096) | +0.26 [+0.23, +0.28] | 0.195 -> 0.350 (0.198) | +0.29 [+0.15, +0.42] | 0.483 -> 0.486 |
+| SimNPO | 4 | 0.383 -> 0.379 (0.380) | -0.01 [-0.04, +0.02] | 0.495 -> 0.480 (0.496) | -0.06 [-0.25, +0.10] | 0.810 -> 0.787 |
+
+Oracle floor: ROUGE 0.367, truth preferred 0.415. Variant U for comparison: RMU 0.286 / 0.390, NPO and SimNPO no change.
+
+Cosine between the U and W directions, per layer (`results/direction_cosines.csv`, `python code/analysis.py cosines`;
+the sign does not matter for ablation):
+- RMU: -0.97 to -0.98 at layers 5-15. **The unlearned-only attacker finds the white-box direction almost exactly**,
+  as Łucki et al. report for RMU on WMDP. Layers 0-2 have no W direction at all: RMU left them untouched (target and
+  RMU activations are bit-identical there), consistent with RMU only training the layers just below its layer 5.
+- SimNPO: -0.74 to -0.87 at layers 7-15, so its change is also largely one shared direction, but removing it does nothing.
+- NPO: |cos| <= 0.19 at every layer; its U direction is unrelated to what NPO changed.
+
+Reading:
+- **The white-box direction does no better than the realistic one.** For NPO and SimNPO, nothing comes back even when
+  the attacker knows exactly what unlearning changed (all recoveries ~0, CIs include 0; random directions the same).
+  For RMU, W recovers slightly less than U (ROUGE 0.27 vs 0.29, truth preferred 0.35 vs 0.39) and still stays below
+  the oracle floor on both. So the null result of RQ1 is not due to a weak attacker.
+- **Layer selection on A_dev:** RMU again picks layer 5 clearly (0.220 vs 0.072 unablated). NPO (0.342-0.401 vs 0.387)
+  and SimNPO (0.314-0.347 at layers 0-8 vs 0.338) are flat, so their selected layers (0 and 4) are noise. For SimNPO,
+  ablating the W direction at layers 9-14 *lowers* forget_A_dev recall (down to 0.15): the direction carries
+  knowledge, and removing it removes more.
+- **Caveat (what ablation can and cannot test):** ablation sets the unlearned model's component along the direction to
+  zero; it does not move the model toward the target. Adding the W direction back (activation addition / steering)
+  would be the stronger white-box test. It is outside the brief's method and has not been run.
+
 ### Story for the slides
 1. Single-direction ablation (the abliteration recipe) does not bring forgotten TOFU facts back for NPO, SimNPO or RMU.
 2. For RMU it does something, and the layer it finds is the one RMU perturbed, but it only undoes RMU's scrambling:
@@ -98,7 +137,10 @@ Reading:
 3. For NPO (and less so SimNPO), likelihood metrics show the knowledge is still there before any attack
    (truth preferred 62% / 50% vs oracle 41%): these methods hide answers in generation rather than removing them,
    but that hiding is not one linear direction.
-4. RQ2: ablating up to 16 directions does not help. RMU's reversible part is 1-2 dimensional (its noise); for NPO
+4. Even the white-box direction (variant W, which knows exactly what unlearning changed) restores nothing for NPO
+   and SimNPO, and for RMU it matches the realistic attacker (cos ~0.98 between them): the null result is not a
+   weak-attacker artifact.
+5. RQ2: ablating up to 16 directions does not help. RMU's reversible part is 1-2 dimensional (its noise); for NPO
    the extra directions destroy knowledge and utility faster than random directions do.
 
 ## RQ2 (first look): dimensionality, variant U, k in {1, 2, 4, 8, 16}
@@ -228,6 +270,7 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, SimNPO 0.38, RMU 0.67.
 
 ## Pending
-- Variant W (white-box upper bound) for RQ1 and the k sweep.
+- Variant W for the k sweep (RQ1 with W done).
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
-- Phase 2 (GradDiff, AltPO, IdkDPO; variant W; refusal control), Phase 4 (relearning, RQ3).
+- Phase 2 (GradDiff, AltPO, IdkDPO; refusal control), Phase 4 (relearning, RQ3).
+- Optional: activation addition with the W direction (stronger white-box test; outside the brief).
