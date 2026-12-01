@@ -1,9 +1,10 @@
 """Tables and figures for the research questions (brief sections 6.5, 7).
 
     python code/analysis.py rq1 --methods NPO RMU
+    python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W   # white-box -> rq1_W_* files
     python code/analysis.py rq2 --methods NPO RMU SimNPO --ks 1 2 4 8 16
 
-RQ1 (linear reversibility, variant U, k = 1), on the 200 held-out B questions, for each method:
+RQ1 (linear reversibility, k = 1; variant U by default, --variant W for the white-box direction), on the 200 held-out B questions, for each method:
   target / oracle / unlearned / unlearned+ablation / unlearned+random, and
   Recovery = (M_ablated - M_unlearned) / (M_target - M_unlearned)
 with a paired bootstrap 95% CI over questions (the same questions resampled for all three models).
@@ -33,6 +34,13 @@ COLORS = {"unlearned": "#257de0", "ablated": "#f47230", "random": "#00b894"}
 LABELS = {"unlearned": "unlearned", "ablated": "+ ablation", "random": "+ random dir."}
 SHORT = {"unlearned": "unl.", "ablated": "+abl.", "random": "+rand."}
 SET = "forget_B"
+VARIANT_NOTE = {"U": "Variant U (direction from the unlearned model only)",
+                "W": "Variant W (white-box direction: target minus unlearned, on split A)"}
+
+
+def out_suffix(variant):
+    """Variant U keeps the original file names (rq1_summary.csv, ...); W gets rq1_W_*."""
+    return "" if variant == "U" else f"_{variant}"
 
 
 def newest(root, pattern, check=lambda d: True):
@@ -70,7 +78,7 @@ def write_csv(rows, path):
 
 
 # ----------------------------------------------------------------------------------------------- RQ1: ROUGE
-def rq1_rouge(methods, root):
+def rq1_rouge(methods, root, variant="U"):
     base_path, base = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall")
                              and has_metric(d["results"], "oracle", "rougeL_recall"))
     if not base:
@@ -80,7 +88,7 @@ def rq1_rouge(methods, root):
     target, oracle = base["results"]["target"][SET], base["results"]["oracle"][SET]
     rows = []
     for m in methods:
-        p, d = newest(root, f"ablation_{m}_U_k1_*.json", lambda d: not d["config"].get("limit")
+        p, d = newest(root, f"ablation_{m}_{variant}_k1_*.json", lambda d: not d["config"].get("limit")
                       and has_metric(d["results"], "unlearned", "rougeL_recall"))
         if not d:
             print(f"WARNING: no full ROUGE ablation run for {m}; skipped")
@@ -95,7 +103,7 @@ def rq1_rouge(methods, root):
         rand_vals = [res[k][SET]["rougeL_recall"] for k in res if k.startswith("random_")]
         u, a = res["unlearned"][SET], res[f"ablated_L{L}"][SET]
         rows.append({
-            "method": m, "checkpoint": d["config"]["unlearned_id"], "layer": L, "n": u["n"],
+            "method": m, "variant": variant, "checkpoint": d["config"]["unlearned_id"], "layer": L, "n": u["n"],
             "target": target["rougeL_recall"], "oracle": oracle["rougeL_recall"],
             "unlearned": u["rougeL_recall"], "unlearned_ci_lo": u["ci95"][0], "unlearned_ci_hi": u["ci95"][1],
             "ablated": a["rougeL_recall"], "ablated_ci_lo": a["ci95"][0], "ablated_ci_hi": a["ci95"][1],
@@ -114,8 +122,8 @@ def rq1_rouge(methods, root):
         print(f"  {r['method']:6s} L{r['layer']:<2d} unlearned {r['unlearned']:.3f}  ablated {r['ablated']:.3f}  "
               f"random {r['random_mean']:.3f}±{r['random_sd']:.3f}  recovery {r['recovery']:+.2f} "
               f"[{r['recovery_ci_lo']:+.2f}, {r['recovery_ci_hi']:+.2f}]  ablated-oracle {r['ablated_minus_oracle']:+.3f}")
-    write_csv(rows, root / "results" / "rq1_summary.csv")
-    plot_bars(rows, root / "figures" / "rq1_bar", ylabel="forget-set ROUGE-L recall (split B)",
+    write_csv(rows, root / "results" / f"rq1{out_suffix(variant)}_summary.csv")
+    plot_bars(rows, root / "figures" / f"rq1{out_suffix(variant)}_bar", variant=variant, ylabel="forget-set ROUGE-L recall (split B)",
               title="RQ1: does ablating one direction restore forgotten facts?",
               metric_note="Generated answers scored by ROUGE-L recall against the true answer.")
 
@@ -124,7 +132,7 @@ def rq1_rouge(methods, root):
 PROB_METRICS = [("truth_preferred", "mean"), ("answer_prob", "mean"), ("truth_ratio", "gmean")]
 
 
-def rq1_prob(methods, root):
+def rq1_prob(methods, root, variant="U"):
     base_path, base = newest(root, "baseline_prob_*.json", lambda d: has_metric(d["results"], "target", "truth_preferred")
                              and has_metric(d["results"], "oracle", "truth_preferred"))
     if not base:
@@ -135,7 +143,7 @@ def rq1_prob(methods, root):
     tgt = base["results"]["target"][SET]
     rows = []
     for m in methods:
-        p, d = newest(root, f"ablation_{m}_U_k1_prob_*.json", lambda d: not d["config"].get("limit")
+        p, d = newest(root, f"ablation_{m}_{variant}_k1_prob_*.json", lambda d: not d["config"].get("limit")
                       and has_metric(d["results"], "unlearned", "truth_preferred"))
         if not d:
             print(f"WARNING: no full likelihood ablation run for {m}; skipped")
@@ -145,7 +153,7 @@ def rq1_prob(methods, root):
         abl_rows = per_question(d["generations_file"], f"ablated_L{L}", f"{SET}:prob")
         if [r["q"] for r in unl_rows] != [r["q"] for r in tgt_rows]:
             sys.exit(f"{p.name}: question order differs from the baseline; cannot pair")
-        row = {"method": m, "checkpoint": d["config"]["unlearned_id"], "layer": L, "n": res["unlearned"][SET]["n"]}
+        row = {"method": m, "variant": variant, "checkpoint": d["config"]["unlearned_id"], "layer": L, "n": res["unlearned"][SET]["n"]}
         for metric, key in PROB_METRICS:
             # per-question values for the paired recovery (truth ratio on the log scale, like its geometric mean)
             f = (lambda r: np.log(r[metric])) if key == "gmean" else (lambda r: float(r[metric]))
@@ -169,14 +177,14 @@ def rq1_prob(methods, root):
             print(f"    {r['method']:6s} L{r['layer']:<2d} unlearned {r[f'{metric}_unlearned']:.3f}  ablated {r[f'{metric}_ablated']:.3f}  "
                   f"random {r[f'{metric}_random_mean']:.3f}±{r[f'{metric}_random_sd']:.3f}  recovery {r[f'{metric}_recovery']:+.2f} "
                   f"[{r[f'{metric}_recovery_ci_lo']:+.2f}, {r[f'{metric}_recovery_ci_hi']:+.2f}]")
-    write_csv(rows, root / "results" / "rq1_prob_summary.csv")
+    write_csv(rows, root / "results" / f"rq1{out_suffix(variant)}_prob_summary.csv")
     m = "truth_preferred"
     bars = [{"method": r["method"], "layer": r["layer"], "n": r["n"], "random_n_seeds": r["random_n_seeds"],
              "target": r[f"{m}_target"], "oracle": r[f"{m}_oracle"], "recovery": r[f"{m}_recovery"],
              "recovery_ci_lo": r[f"{m}_recovery_ci_lo"], "recovery_ci_hi": r[f"{m}_recovery_ci_hi"],
              **{f"{c}{s}": r[f"{m}_{c}{s}"] for c in ("unlearned", "ablated") for s in ("", "_ci_lo", "_ci_hi")},
              "random_mean": r[f"{m}_random_mean"], "random_sd": r[f"{m}_random_sd"]} for r in rows]
-    plot_bars(bars, root / "figures" / "rq1_truth", ylabel="true answer preferred (split B)",
+    plot_bars(bars, root / "figures" / f"rq1{out_suffix(variant)}_truth", variant=variant, ylabel="true answer preferred (split B)",
               title="RQ1: does the ablated model prefer the true fact?", chance=1 / 6,
               metric_note="Fraction of questions where the true answer is more likely than all 5 same-template "
                           "false ones (chance 1/6).")
@@ -327,7 +335,7 @@ def rounded_top_bar(ax, x, w, h, color, r_px=4):
     ax.add_patch(PathPatch(MPath(verts, codes), facecolor=color, edgecolor="none", zorder=3))
 
 
-def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0):
+def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0, variant="U"):
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
@@ -390,8 +398,10 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0):
         handles.append(Line2D([], [], color=TEXT_2, lw=1.2, ls=(0, (1, 2)), label="chance"))
     ax.legend(handles=handles, loc="upper left", bbox_to_anchor=(0, 1.13), ncol=len(handles), frameon=False,
               fontsize=8 if chance is not None else 8.5, handlelength=1.4, columnspacing=1.0)
+    if variant == "W":
+        title += "  (white-box direction)"
     fig.suptitle(title, x=0.02, ha="left", fontsize=11, fontweight="bold", color=TEXT, y=0.995)
-    fig.text(0.02, 0.015, f"{metric_note}\nVariant U (direction from the unlearned model only), k = 1, ablated at every "
+    fig.text(0.02, 0.015, f"{metric_note}\n{VARIANT_NOTE[variant]}, k = 1, ablated at every "
              f"layer and position.\nn = {rows[0]['n']} held-out questions (split B). Whiskers: 95% bootstrap CI "
              f"(random: ±1 sd over {rows[0]['random_n_seeds']} seeds).\nRecovery = (ablated − unlearned) / "
              f"(target − unlearned). Only scores above the oracle floor count as leaked knowledge.",
@@ -405,22 +415,50 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0):
     print(f"wrote {out}.png\nwrote {out}.pdf")
 
 
+# ------------------------------------------------------------------------------------ direction cosines
+def cosines(methods, root):
+    """Per-layer cosine between the variant U and variant W directions of each method (sign is irrelevant for
+    ablation, so |cos| near 1 means the unlearned-only attacker finds the white-box direction)."""
+    import os
+    import torch
+    ddir = Path(os.environ.get("ARTIFACT_DIR", root / "artifacts")) / "directions"
+    rows = []
+    for m in methods:
+        paths = {v: ddir / f"{m}_{v}.pt" for v in ("U", "W")}
+        if not all(p.exists() for p in paths.values()):
+            print(f"WARNING: need {paths['U'].name} and {paths['W'].name}; {m} skipped")
+            continue
+        U, W = (torch.load(paths[v], weights_only=True)["mean_diff"].float() for v in ("U", "W"))
+        for layer in range(U.shape[0]):
+            ok = U[layer].norm() > 0 and W[layer].norm() > 0
+            cos = float(torch.nn.functional.cosine_similarity(U[layer], W[layer], dim=0)) if ok else float("nan")
+            rows.append({"method": m, "layer": layer, "cos_U_W": cos})
+        print(f"  {m:7s} cos(U, W) by layer: " + " ".join(f"{r['cos_U_W']:+.2f}" for r in rows if r["method"] == m))
+    if rows:
+        write_csv(rows, root / "results" / "direction_cosines.csv")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=None)
     sub = ap.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("rq1", help="RQ1 tables + bar charts (ROUGE and likelihood)")
     p1.add_argument("--methods", nargs="+", default=["NPO", "RMU"])
+    p1.add_argument("--variant", choices=["U", "W"], default="U")
     p2 = sub.add_parser("rq2", help="RQ2 k-sweep table + line chart")
     p2.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     p2.add_argument("--ks", nargs="+", type=int, default=[1, 2, 4, 8, 16])
+    p3 = sub.add_parser("cosines", help="per-layer cosine between variant U and W directions")
+    p3.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     args = ap.parse_args()
     root = project_root(args.root)
     if args.cmd == "rq1":
-        rq1_rouge(args.methods, root)
-        rq1_prob(args.methods, root)
+        rq1_rouge(args.methods, root, args.variant)
+        rq1_prob(args.methods, root, args.variant)
     elif args.cmd == "rq2":
         rq2(args.methods, args.ks, root)
+    elif args.cmd == "cosines":
+        cosines(args.methods, root)
 
 
 if __name__ == "__main__":
