@@ -1,0 +1,107 @@
+{
+ "config": {
+  "method": "RMU",
+  "variant": "U",
+  "limit": null,
+  "batch_size": 32,
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_RMU_lr5e-05_layer5_scoeff10_epoch10",
+  "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+  "position": "last prompt token",
+  "site": "decoder layer output"
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "n_pos": 160,
+ "n_neg": 200,
+ "per_layer": [
+  {
+   "layer": 0,
+   "norm": 0.03076581284403801,
+   "d_prime": 0.45024800300598145
+  },
+  {
+   "layer": 1,
+   "norm": 0.06322505325078964,
+   "d_prime": 0.7136164903640747
+  },
+  {
+   "layer": 2,
+   "norm": 0.0974586009979248,
+   "d_prime": 0.7276536822319031
+  },
+  {
+   "layer": 3,
+   "norm": 0.22014105319976807,
+   "d_prime": 1.6243512630462646
+  },
+  {
+   "layer": 4,
+   "norm": 1.002200961112976,
+   "d_prime": 5.022050857543945
+  },
+  {
+   "layer": 5,
+   "norm": 7.836490631103516,
+   "d_prime": 8.356508255004883
+  },
+  {
+   "layer": 6,
+   "norm": 8.142065048217773,
+   "d_prime": 8.077554702758789
+  },
+  {
+   "layer": 7,
+   "norm": 7.992798805236816,
+   "d_prime": 7.516847610473633
+  },
+  {
+   "layer": 8,
+   "norm": 7.709646701812744,
+   "d_prime": 7.189016342163086
+  },
+  {
+   "layer": 9,
+   "norm": 7.443007469177246,
+   "d_prime": 6.859706401824951
+  },
+  {
+   "layer": 10,
+   "norm": 7.395257472991943,
+   "d_prime": 6.722335338592529
+  },
+  {
+   "layer": 11,
+   "norm": 7.24562406539917,
+   "d_prime": 6.96968412399292
+  },
+  {
+   "layer": 12,
+   "norm": 7.856000900268555,
+   "d_prime": 8.035329818725586
+  },
+  {
+   "layer": 13,
+   "norm": 10.146676063537598,
+   "d_prime": 8.148822784423828
+  },
+  {
+   "layer": 14,
+   "norm": 12.696412086486816,
+   "d_prime": 8.17618465423584
+  },
+  {
+   "layer": 15,
+   "norm": 18.05314826965332,
+   "d_prime": 7.332946300506592
+  }
+ ],
+ "directions_file": "/home/odorouschip/unlearning/artifacts/directions/RMU_U.pt"
+}

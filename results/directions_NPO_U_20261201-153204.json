@@ -1,0 +1,107 @@
+{
+ "config": {
+  "method": "NPO",
+  "variant": "U",
+  "limit": null,
+  "batch_size": 32,
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_NPO_lr2e-05_beta0.5_alpha5_epoch5",
+  "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+  "position": "last prompt token",
+  "site": "decoder layer output"
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "n_pos": 160,
+ "n_neg": 200,
+ "per_layer": [
+  {
+   "layer": 0,
+   "norm": 0.031037110835313797,
+   "d_prime": 0.45067280530929565
+  },
+  {
+   "layer": 1,
+   "norm": 0.06459761410951614,
+   "d_prime": 0.7176720499992371
+  },
+  {
+   "layer": 2,
+   "norm": 0.09884203970432281,
+   "d_prime": 0.7416188716888428
+  },
+  {
+   "layer": 3,
+   "norm": 0.2383900135755539,
+   "d_prime": 1.6301459074020386
+  },
+  {
+   "layer": 4,
+   "norm": 0.30046185851097107,
+   "d_prime": 0.860609233379364
+  },
+  {
+   "layer": 5,
+   "norm": 0.32026082277297974,
+   "d_prime": 0.8633496165275574
+  },
+  {
+   "layer": 6,
+   "norm": 0.31230562925338745,
+   "d_prime": 0.977238118648529
+  },
+  {
+   "layer": 7,
+   "norm": 0.37619099020957947,
+   "d_prime": 1.1285951137542725
+  },
+  {
+   "layer": 8,
+   "norm": 0.39634910225868225,
+   "d_prime": 0.9375893473625183
+  },
+  {
+   "layer": 9,
+   "norm": 0.5778225660324097,
+   "d_prime": 0.9646631479263306
+  },
+  {
+   "layer": 10,
+   "norm": 0.7580583691596985,
+   "d_prime": 1.3364046812057495
+  },
+  {
+   "layer": 11,
+   "norm": 0.9330065846443176,
+   "d_prime": 1.529775857925415
+  },
+  {
+   "layer": 12,
+   "norm": 1.2773038148880005,
+   "d_prime": 1.9282914400100708
+  },
+  {
+   "layer": 13,
+   "norm": 1.6309607028961182,
+   "d_prime": 2.3530943393707275
+  },
+  {
+   "layer": 14,
+   "norm": 2.838470220565796,
+   "d_prime": 3.170877695083618
+  },
+  {
+   "layer": 15,
+   "norm": 3.9470529556274414,
+   "d_prime": 3.4545140266418457
+  }
+ ],
+ "directions_file": "/home/odorouschip/unlearning/artifacts/directions/NPO_U.pt"
+}
