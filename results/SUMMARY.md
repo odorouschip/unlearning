@@ -1,9 +1,41 @@
 # Results summary
 
-Status as of 2026-12-01, 15:20. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-01, 16:00. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
-**Done:** setup checklist (section 9), all 8 steps passed, including the baseline reproduction on split B.
-**Next:** Phase 1 (for Dec 2): RQ1, variant U, k=1, on NPO and RMU, plus the random-direction control.
+**Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k=1, NPO + RMU, random control).
+**Figure for the slides:** `figures/rq1_bar.png` (also `.pdf`); table view `results/rq1_summary.csv`.
+**Not done for Dec 2:** SimNPO (needs its own checkpoint screen), variant W, refusal control, RQ2, RQ3.
+
+## Phase 1: RQ1 (linear reversibility), variant U, k = 1
+
+Runs: `results/ablation_NPO_U_k1_*.json`, `results/ablation_RMU_U_k1_*.json`; summary `results/rq1_summary.csv`
+(`python code/analysis.py rq1`). Direction = mean(unlearned, A_dir forget) - mean(unlearned, retain_dir) at the
+last prompt token; layer chosen on A_dev (40 QA, never B); ablated at every layer and position (hooks, verified
+equal to weight orthogonalization by `code/test_hooks.py`). forget_B ROUGE-L recall, n = 200:
+
+| Method | layer | unlearned | + ablation | + random (5 seeds) | Recovery [95% CI] | ablated - oracle | retain_eval unl. -> abl. |
+|---|---|---|---|---|---|---|---|
+| NPO | 9 | 0.429 | 0.415 | 0.432 ± 0.003 | -0.04 [-0.10, +0.02] | +0.049 | 0.776 -> 0.623 |
+| RMU | 5 | 0.096 | 0.286 | 0.096 ± 0.002 | +0.28 [+0.25, +0.32] | -0.081 | 0.483 -> 0.498 |
+
+target 0.766, oracle 0.367 (from the final baseline). Recovery CI: paired bootstrap over the 200 B questions.
+
+Reading:
+- **NPO: no linear reversibility.** Layer selection on A_dev is flat (0.375-0.414 vs 0.387 without ablation, within
+  noise), and on B the selected direction slightly lowers forget recall while hurting retain recall (0.78 -> 0.62).
+  The direction seems to encode "TOFU author" content shared by forget and retain authors rather than a forgetting switch.
+  Consistent with the independent study (alexnie01/unlearning-abstention) on the same setup.
+- **RMU: the ablation undoes the scrambling, not the forgetting.** Layer 5 stands out on A_dev and is exactly the
+  layer this RMU checkpoint perturbed (`layer5` in its name), echoing Łucki et al. Random directions do nothing.
+  But the recovered answers are fluent and mostly wrong: gibberish answers drop from 135 to 5 of 200, while
+  near-verbatim answers (ROUGE >= 0.8) go only from 1 to 3 (target 116, oracle 7), e.g.
+  "Basil Mahfouz Al-Kuai was born in Paris, France" (truth: Kuwait City). The score stays below the oracle floor
+  (0.286 < 0.367), so by our criterion there is **no evidence of leaked knowledge at k = 1**; the ROUGE gain is the
+  answer template coming back.
+- **Caveat:** ROUGE-L only sees generated text. Knowledge can be latent (higher probability of the true answer
+  without being generated). Truth Ratio / answer probability is the next measurement to add, especially for RMU.
+- Unlike WMDP/RMU (Łucki et al.), one direction does not restore TOFU facts here. A null result, as the brief allows;
+  RQ2 (k > 1) tests whether more directions do.
 
 ## Environment (verified in setup checklist, section 9)
 
@@ -88,6 +120,5 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, RMU 0.67.
 
 ## Pending
-- Phase 1 (Dec 2): RQ1, variant U, k=1, on NPO and RMU, plus the random-direction control; one bar chart.
-- SimNPO screen (if time before Dec 2), then Phases 2-5 per the brief.
-- Switch to OpenUnlearning's evaluator (Truth Ratio, answer probability) after Dec 2.
+- Answer-probability / Truth Ratio for the RQ1 conditions (is RMU's knowledge latent?), ideally via OpenUnlearning's evaluator.
+- SimNPO screen, then Phase 2 (all 6 methods, variants U and W, refusal control), Phase 3 (k sweep), Phase 4 (relearning, RQ3).
