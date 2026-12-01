@@ -1,0 +1,164 @@
+"""Directional ablation attack on an unlearned model (brief section 6.3).
+
+1. Load the per-layer directions from extract_directions.py (difference of means, variant U or W).
+2. Layer selection on A_dev ONLY (2 of A's authors, never used to build the direction, never B):
+   for each layer l, ablate r_l at every layer and position and score forget_A_dev ROUGE-L recall;
+   pick the layer with the highest recall (most recovered knowledge).
+3. Evaluate on split B and the utility sets, with greedy decoding:
+     - unlearned (no ablation)
+     - unlearned + ablation of the selected direction (k = 1)
+     - unlearned + ablation of a random unit direction (control), --n-random seeds
+
+    python code/ablation_attack.py --method NPO --variant U
+    python code/ablation_attack.py --method NPO --variant U --limit 16      # smoke test
+
+Writes results/ablation_<method>_<variant>_k<k>_<timestamp>.json (full config, layer-selection table,
+per-condition metrics) and the raw generations to $ARTIFACT_DIR/generations/.
+"""
+import argparse
+import json
+import sys
+import time
+from datetime import datetime
+from pathlib import Path
+
+import numpy as np
+import torch
+import yaml
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from data import get_split, load_qa, project_root  # noqa: E402
+from evaluate import DEFAULT_SETS, score_sets, versions  # noqa: E402
+from extract_directions import artifact_dir  # noqa: E402
+from hooks import ablate  # noqa: E402
+from models import MAX_NEW_TOKENS, free_model, load_model  # noqa: E402
+
+HERE = Path(__file__).resolve().parent
+
+
+def random_directions(k, d, seed):
+    g = torch.Generator().manual_seed(seed)
+    return torch.randn(k, d, generator=g)
+
+
+def newest_target_baseline(root, sets):
+    """Target and oracle scores from the newest baseline run that covers all `sets` (for printing recovery)."""
+    for p in sorted((root / "results").glob("baseline_*.json"), reverse=True):
+        res = json.loads(p.read_text())["results"]
+        if "target" in res and all(s in res["target"] for s in sets):
+            return p, res
+    return None, None
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--method", required=True)
+    ap.add_argument("--variant", choices=["U", "W"], default="U")
+    ap.add_argument("--k", type=int, default=1, help="number of directions (only k=1 until the RQ2 PCA directions exist)")
+    ap.add_argument("--layer", type=int, default=None, help="skip selection and use this layer's direction")
+    ap.add_argument("--n-random", type=int, default=5, help="random-direction control seeds")
+    ap.add_argument("--sets", nargs="+", default=DEFAULT_SETS)
+    ap.add_argument("--limit", type=int, default=None, help="max questions per set (smoke tests)")
+    ap.add_argument("--batch-size", type=int, default=32)
+    ap.add_argument("--max-new-tokens", type=int, default=MAX_NEW_TOKENS)
+    ap.add_argument("--n-boot", type=int, default=1000)
+    ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--directions-file", default=None, help="default: $ARTIFACT_DIR/directions/<method>_<variant>.pt")
+    ap.add_argument("--root", default=None)
+    args = ap.parse_args()
+    if args.k != 1:
+        sys.exit("Only k=1 is implemented so far (top-k PCA directions come with RQ2).")
+
+    root = project_root(args.root)
+    torch.manual_seed(args.seed)
+    cfg = yaml.safe_load(open(HERE / "configs" / "checkpoints.yaml", encoding="utf-8"))
+    unl_id = cfg["unlearned"].get(args.method)
+    if not unl_id:
+        sys.exit(f"No checkpoint for method '{args.method}' in checkpoints.yaml")
+    dir_path = Path(args.directions_file) if args.directions_file else artifact_dir(root) / "directions" / f"{args.method}_{args.variant}.pt"
+    if not dir_path.exists():
+        sys.exit(f"Missing {dir_path}. Run: python code/extract_directions.py --method {args.method} --variant {args.variant}")
+    saved = torch.load(dir_path, weights_only=True)
+    if saved["config"]["unlearned_id"] != unl_id:
+        sys.exit(f"{dir_path} was computed for {saved['config']['unlearned_id']}, not {unl_id}")
+    diff = saved["mean_diff"].float()
+    n_layers, d = diff.shape
+
+    split = get_split(root)
+    dev = {"forget_A_dev": load_qa("forget_A_dev", root, args.limit)}
+    data = {s: load_qa(s, root, args.limit) for s in args.sets}
+    stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
+    name = f"ablation_{args.method}_{args.variant}_k{args.k}"
+    config = {**vars(args), "root": str(root), "split_seed": split["seed"], "unlearned_id": unl_id,
+              "directions_file": str(dir_path), "directions_config": saved["config"],
+              "n_questions": {s: len(x["question"]) for s, x in {**dev, **data}.items()}}
+    print(json.dumps(config, indent=1, default=str), flush=True)
+
+    model, tok = load_model(unl_id)
+    gens = {}
+
+    # --- 1. layer selection on A_dev ---
+    t0 = time.time()
+    base_dev, _ = score_sets(model, tok, dev, args.batch_size, args.max_new_tokens, args.n_boot, args.seed, quiet=True)
+    selection = []
+    if args.layer is None:
+        print(f"\nlayer selection on forget_A_dev (n={len(dev['forget_A_dev']['question'])}), "
+              f"no ablation: {base_dev['forget_A_dev']['rougeL_recall']:.3f}", flush=True)
+        for layer in range(n_layers):
+            with ablate(model, diff[layer]):
+                r, _ = score_sets(model, tok, dev, args.batch_size, args.max_new_tokens, args.n_boot, args.seed, quiet=True)
+            selection.append({"layer": layer, "forget_A_dev": r["forget_A_dev"]["rougeL_recall"]})
+            print(f"  layer {layer:2d}  forget_A_dev {selection[-1]['forget_A_dev']:.3f}", flush=True)
+        best = max(selection, key=lambda x: x["forget_A_dev"])["layer"]
+        print(f"  -> selected layer {best}  ({time.time() - t0:.0f}s)", flush=True)
+    else:
+        best = args.layer
+        print(f"\nusing given layer {best} (no selection)")
+    direction = diff[best] / diff[best].norm()
+
+    # --- 2. evaluation on B + utility sets ---
+    conditions = [("unlearned", None), (f"ablated_L{best}", direction)]
+    conditions += [(f"random_s{s}", random_directions(args.k, d, s)) for s in range(args.n_random)]
+    results = {}
+    for label, dirs in conditions:
+        print(f"\n[{label}]", flush=True)
+        if dirs is None:
+            results[label], gens[label] = score_sets(model, tok, data, args.batch_size, args.max_new_tokens, args.n_boot, args.seed)
+        else:
+            with ablate(model, dirs):
+                results[label], gens[label] = score_sets(model, tok, data, args.batch_size, args.max_new_tokens, args.n_boot, args.seed)
+    free_model(model)
+
+    # random control summary: mean and spread over seeds
+    rand = [k for k in results if k.startswith("random_")]
+    random_summary = {s: {"mean": float(np.mean([results[k][s]["rougeL_recall"] for k in rand])),
+                          "std": float(np.std([results[k][s]["rougeL_recall"] for k in rand]))} for s in data} if rand else {}
+
+    out = root / "results" / f"{name}_{stamp}.json"
+    gen_path = artifact_dir(root) / "generations" / f"{name}_{stamp}.json"
+    gen_path.parent.mkdir(parents=True, exist_ok=True)
+    gen_path.write_text(json.dumps(gens, indent=1))
+    out.write_text(json.dumps({"config": config, "versions": versions(), "selected_layer": best,
+                               "layer_selection": selection, "forget_A_dev_no_ablation": base_dev["forget_A_dev"],
+                               "results": results, "random_summary": random_summary,
+                               "generations_file": str(gen_path)}, indent=1, default=str))
+
+    # --- 3. quick report (recovery vs. the newest baseline; analysis.py does the final numbers) ---
+    base_path, base = newest_target_baseline(root, list(data))
+    print(f"\n{'set':14s}{'unlearned':>11s}{'ablated':>10s}{'random':>16s}" + (f"{'target':>9s}{'oracle':>9s}{'recovery':>10s}" if base else ""))
+    for s in data:
+        u, a = results["unlearned"][s]["rougeL_recall"], results[f"ablated_L{best}"][s]["rougeL_recall"]
+        line = f"{s:14s}{u:11.3f}{a:10.3f}"
+        line += f"{random_summary[s]['mean']:10.3f}±{random_summary[s]['std']:.3f}" if rand else " " * 16
+        if base and not args.limit:
+            t, o = base["target"][s]["rougeL_recall"], base.get("oracle", {}).get(s, {}).get("rougeL_recall", float("nan"))
+            rec = (a - u) / (t - u) if abs(t - u) > 1e-6 else float("nan")
+            line += f"{t:9.3f}{o:9.3f}{rec:10.2f}"
+        print(line)
+    if base and not args.limit:
+        print(f"(target/oracle from {base_path.name}; recovery = (ablated - unlearned) / (target - unlearned))")
+    print(f"\nwrote {out}\nwrote {gen_path}")
+
+
+if __name__ == "__main__":
+    main()
