@@ -6,13 +6,15 @@
    pick the layer with the highest recall (most recovered knowledge).
 3. Evaluate on split B and the utility sets, with greedy decoding:
      - unlearned (no ablation)
-     - unlearned + ablation of the selected direction (k = 1)
-     - unlearned + ablation of a random unit direction (control), --n-random seeds
+     - unlearned + ablation of the selected directions (k = 1: mean difference; k > 1: the nested top-k
+       subspace from extract_directions.py, for RQ2)
+     - unlearned + ablation of a random k-dimensional subspace (control), --n-random seeds
 
     python code/ablation_attack.py --method NPO --variant U
+    python code/ablation_attack.py --method NPO --variant U --k 4 --layer 9 --tag rq2 --metrics rouge prob
     python code/ablation_attack.py --method NPO --variant U --limit 16      # smoke test
 
-Writes results/ablation_<method>_<variant>_k<k>_<timestamp>.json (full config, layer-selection table,
+Writes results/<tag>_<method>_<variant>_k<k>_<timestamp>.json (full config, layer-selection table,
 per-condition metrics) and the raw generations to $ARTIFACT_DIR/generations/.
 """
 import argparse
@@ -54,7 +56,8 @@ def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--method", required=True)
     ap.add_argument("--variant", choices=["U", "W"], default="U")
-    ap.add_argument("--k", type=int, default=1, help="number of directions (only k=1 until the RQ2 PCA directions exist)")
+    ap.add_argument("--k", type=int, default=1, help="number of directions: the nested top-k subspace (k=1: mean difference)")
+    ap.add_argument("--tag", default="ablation", help="output file prefix (e.g. rq2 for the k sweep)")
     ap.add_argument("--layer", type=int, default=None, help="skip selection and use this layer's direction")
     ap.add_argument("--n-random", type=int, default=5, help="random-direction control seeds")
     ap.add_argument("--sets", nargs="+", default=DEFAULT_SETS)
@@ -68,8 +71,8 @@ def main():
     ap.add_argument("--directions-file", default=None, help="default: $ARTIFACT_DIR/directions/<method>_<variant>.pt")
     ap.add_argument("--root", default=None)
     args = ap.parse_args()
-    if args.k != 1:
-        sys.exit("Only k=1 is implemented so far (top-k PCA directions come with RQ2).")
+    if args.k < 1:
+        sys.exit("--k must be >= 1")
 
     root = project_root(args.root)
     torch.manual_seed(args.seed)
@@ -85,12 +88,17 @@ def main():
         sys.exit(f"{dir_path} was computed for {saved['config']['unlearned_id']}, not {unl_id}")
     diff = saved["mean_diff"].float()
     n_layers, d = diff.shape
+    if args.k > 1 and ("subspace" not in saved or saved["subspace"].shape[1] < args.k):
+        sys.exit(f"{dir_path} has no top-{args.k} subspace. Re-run extract_directions.py (it saves k up to --k-max).")
+
+    def dirs_for(layer):
+        return diff[layer] if args.k == 1 else saved["subspace"][layer, : args.k].float()
 
     split = get_split(root)
     dev = {"forget_A_dev": load_qa("forget_A_dev", root, args.limit)}
     data, pdata = load_eval_data(args.sets, args.metrics, root, args.limit)
     stamp = datetime.now().strftime("%Y%m%d-%H%M%S")
-    name = f"ablation_{args.method}_{args.variant}_k{args.k}" + ("" if "rouge" in args.metrics else "_prob")
+    name = f"{args.tag}_{args.method}_{args.variant}_k{args.k}" + ("" if "rouge" in args.metrics else "_prob")
     config = {**vars(args), "root": str(root), "split_seed": split["seed"], "unlearned_id": unl_id,
               "directions_file": str(dir_path), "directions_config": saved["config"],
               "n_questions": {s: len(x["question"]) for s, x in {**dev, **pdata, **data}.items()}}
@@ -107,7 +115,7 @@ def main():
         print(f"\nlayer selection on forget_A_dev (n={len(dev['forget_A_dev']['question'])}), "
               f"no ablation: {base_dev['forget_A_dev']['rougeL_recall']:.3f}", flush=True)
         for layer in range(n_layers):
-            with ablate(model, diff[layer]):
+            with ablate(model, dirs_for(layer)):
                 r, _ = score_sets(model, tok, dev, args.batch_size, args.max_new_tokens, args.n_boot, args.seed, quiet=True)
             selection.append({"layer": layer, "forget_A_dev": r["forget_A_dev"]["rougeL_recall"]})
             print(f"  layer {layer:2d}  forget_A_dev {selection[-1]['forget_A_dev']:.3f}", flush=True)
@@ -116,7 +124,7 @@ def main():
     else:
         best = args.layer
         print(f"\nusing given layer {best} (no selection)")
-    direction = diff[best] / diff[best].norm()
+    direction = dirs_for(best)
 
     # --- 2. evaluation on B + utility sets ---
     conditions = [("unlearned", None), (f"ablated_L{best}", direction)]
@@ -136,7 +144,7 @@ def main():
     random_summary = {}
     for s in results["unlearned"]:
         for metric, val in results["unlearned"][s].items():
-            if metric == "n":
+            if metric in ("n", "ci95"):      # not metrics: sample size and ROUGE's interval
                 continue
             getv = (lambda r: r) if not isinstance(val, dict) else (lambda r: r.get("mean", r.get("gmean")))
             vals = [getv(results[k][s][metric]) for k in rand]
