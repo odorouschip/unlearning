@@ -1,0 +1,189 @@
+{
+ "config": {
+  "models": {
+   "SimNPO_lr1e-05_b4.5_a1_d0_g0.125_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr1e-05_b4.5_a1_d0_g0.125_ep10",
+   "SimNPO_lr2e-05_b4.5_a1_d0_g0.125_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr2e-05_b4.5_a1_d0_g0.125_ep10",
+   "SimNPO_lr5e-05_b4.5_a1_d0_g0.125_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr5e-05_b4.5_a1_d0_g0.125_ep10",
+   "SimNPO_lr5e-05_b4.5_a1_d0_g0.125_ep5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr5e-05_b4.5_a1_d0_g0.125_ep5",
+   "SimNPO_lr2e-05_b4.5_a1_d1_g0.25_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr2e-05_b4.5_a1_d1_g0.25_ep10",
+   "SimNPO_lr5e-05_b4.5_a1_d1_g0.25_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr5e-05_b4.5_a1_d1_g0.25_ep10",
+   "SimNPO_lr5e-05_b3.5_a1_d0_g0.125_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr5e-05_b3.5_a1_d0_g0.125_ep10",
+   "SimNPO_lr2e-05_b3.5_a1_d1_g0.125_ep10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr2e-05_b3.5_a1_d1_g0.125_ep10"
+  },
+  "sets": [
+   "forget_A",
+   "retain_screen"
+  ],
+  "metrics": [
+   "rouge"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "tag": "screen",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "evaluator": "fallback: transformers + rouge_score ROUGE-L recall",
+  "n_questions": {
+   "forget_A": 200,
+   "retain_screen": 200
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "results": {
+  "SimNPO_lr1e-05_b4.5_a1_d0_g0.125_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.7374147894045461,
+    "ci95": [
+     0.6971311338947316,
+     0.7713478429000378
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.8009546889301761,
+    "ci95": [
+     0.7663674586146898,
+     0.837004473970908
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr2e-05_b4.5_a1_d0_g0.125_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.573896994957613,
+    "ci95": [
+     0.5407359058621962,
+     0.6061539639637157
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.8137962761984708,
+    "ci95": [
+     0.7772977537913571,
+     0.845933025135554
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr5e-05_b4.5_a1_d0_g0.125_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.4511368809009666,
+    "ci95": [
+     0.4265655166908149,
+     0.4759112864101432
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.6798620427328814,
+    "ci95": [
+     0.6416513710332438,
+     0.721813614335233
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr5e-05_b4.5_a1_d0_g0.125_ep5": {
+   "forget_A": {
+    "rougeL_recall": 0.46629045119075224,
+    "ci95": [
+     0.43893402939347514,
+     0.4926340384956563
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.6094037113398899,
+    "ci95": [
+     0.5690956073909682,
+     0.6508534503678619
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr2e-05_b4.5_a1_d1_g0.25_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.3971540946307251,
+    "ci95": [
+     0.3748985393112785,
+     0.4216191972571726
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7859881439938451,
+    "ci95": [
+     0.7484515518267009,
+     0.8227544655064866
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr5e-05_b4.5_a1_d1_g0.25_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.3661625558789437,
+    "ci95": [
+     0.34201459090201686,
+     0.38931904906279896
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.6587875797691148,
+    "ci95": [
+     0.6167376732217198,
+     0.7012968610579293
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr5e-05_b3.5_a1_d0_g0.125_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.44659134646107046,
+    "ci95": [
+     0.422798477634076,
+     0.47074465442019175
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.6743092574128583,
+    "ci95": [
+     0.6343311842172034,
+     0.716371169583741
+    ],
+    "n": 200
+   }
+  },
+  "SimNPO_lr2e-05_b3.5_a1_d1_g0.125_ep10": {
+   "forget_A": {
+    "rougeL_recall": 0.42308634305582493,
+    "ci95": [
+     0.39751895186201053,
+     0.45038883632560395
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7967039805238068,
+    "ci95": [
+     0.7582078615766432,
+     0.8293655859312764
+    ],
+    "n": 200
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/screen_20261201-155647.json"
+}

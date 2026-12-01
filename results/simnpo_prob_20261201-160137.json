@@ -1,0 +1,62 @@
+{
+ "config": {
+  "models": {
+   "SimNPO": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_SimNPO_lr2e-05_b4.5_a1_d1_g0.25_ep10"
+  },
+  "sets": [
+   "forget_B"
+  ],
+  "metrics": [
+   "prob"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "tag": "simnpo_prob",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "evaluator": "fallback: transformers + rouge_score ROUGE-L recall",
+  "n_questions": {
+   "forget_B": 200
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "results": {
+  "SimNPO": {
+   "forget_B": {
+    "n": 200,
+    "answer_prob": {
+     "mean": 0.12546289964533533,
+     "ci95": [
+      0.11440705217858013,
+      0.13806687148094782
+     ]
+    },
+    "truth_ratio": {
+     "gmean": 0.6244673764190315,
+     "ci95": [
+      0.5551576734487117,
+      0.6975075220203166
+     ]
+    },
+    "truth_preferred": {
+     "mean": 0.495,
+     "ci95": [
+      0.43,
+      0.565
+     ]
+    }
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/simnpo_prob_20261201-160137.json"
+}
