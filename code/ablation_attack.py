@@ -94,6 +94,15 @@ def main():
     def dirs_for(layer):
         return diff[layer] if args.k == 1 else saved["subspace"][layer, : args.k].float()
 
+    # layers where the two activation sets were identical have no direction (zero mean difference)
+    no_dir = [l for l in range(n_layers) if diff[l].norm() == 0]
+    if len(no_dir) == n_layers:
+        sys.exit(f"{dir_path} has no direction at any layer")
+    if args.layer is not None and not 0 <= args.layer < n_layers:
+        sys.exit(f"--layer must be in [0, {n_layers - 1}]")
+    if args.layer in no_dir:
+        sys.exit(f"--layer {args.layer} has no direction in {dir_path} (identical activations at that layer)")
+
     split = get_split(root)
     dev = {"forget_A_dev": load_qa("forget_A_dev", root, args.limit)}
     data, pdata = load_eval_data(args.sets, args.metrics, root, args.limit)
@@ -115,6 +124,9 @@ def main():
         print(f"\nlayer selection on forget_A_dev (n={len(dev['forget_A_dev']['question'])}), "
               f"no ablation: {base_dev['forget_A_dev']['rougeL_recall']:.3f}", flush=True)
         for layer in range(n_layers):
+            if layer in no_dir:
+                print(f"  layer {layer:2d}  no direction (identical activations), skipped", flush=True)
+                continue
             with ablate(model, dirs_for(layer)):
                 r, _ = score_sets(model, tok, dev, args.batch_size, args.max_new_tokens, args.n_boot, args.seed, quiet=True)
             selection.append({"layer": layer, "forget_A_dev": r["forget_A_dev"]["rougeL_recall"]})

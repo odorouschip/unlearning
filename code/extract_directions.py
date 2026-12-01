@@ -121,6 +121,14 @@ def main():
     diff = pos.float().mean(0) - neg.float().mean(0)          # [n_layers, d_model]
     per_layer, subspaces = [], []
     for layer in range(diff.shape[0]):
+        if diff[layer].norm() == 0:
+            # No direction: the two activation sets are identical at this layer. Happens for variant W when
+            # unlearning left early layers untouched (e.g. RMU only trains layers just below its target layer).
+            # Saved as zeros and marked, so ablation_attack.py skips the layer.
+            subspaces.append(torch.zeros(args.k_max, diff.shape[1]))
+            per_layer.append({"layer": layer, "norm": 0.0, "no_direction": True})
+            print(f"  layer {layer:2d}  |mean diff|   0     identical activations, no direction (skipped)")
+            continue
         r = diff[layer] / diff[layer].norm()
         if args.variant == "U":
             D = pos[:, layer].float() - neg[:, layer].float().mean(0)
@@ -134,7 +142,10 @@ def main():
         print(f"  layer {layer:2d}  |mean diff| {per_layer[-1]['norm']:7.3f}  separation d' {per_layer[-1]['d_prime']:6.2f}"
               f"  extra PCs explain {explained:.0%} of the residual variance")
     subspace = torch.stack(subspaces)                          # [n_layers, k_max, d_model]
-    assert torch.allclose(subspace[:, 0], diff / diff.norm(dim=-1, keepdim=True), atol=1e-4), "k=1 must equal r_l"
+    ok = diff.norm(dim=-1) > 0
+    if not ok.any():
+        sys.exit("The two activation sets are identical at every layer: no direction to extract.")
+    assert torch.allclose(subspace[ok, 0], diff[ok] / diff[ok].norm(dim=-1, keepdim=True), atol=1e-4), "k=1 must equal r_l"
 
     suffix = f"_limit{args.limit}" if args.limit else ""
     out_pt = artifact_dir(root) / "directions" / f"{args.method}_{args.variant}{suffix}.pt"
