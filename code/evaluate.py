@@ -70,6 +70,23 @@ def bootstrap_ci(x, n_boot=1000, seed=0):
     return float(np.percentile(means, 2.5)), float(np.percentile(means, 97.5))
 
 
+def score_sets(model, tok, data, batch_size=32, max_new_tokens=MAX_NEW_TOKENS, n_boot=1000, seed=0, quiet=False):
+    """Greedy-answer every eval set in `data` ({name: {"question", "answer"}}) and score ROUGE-L recall.
+    Returns (results, generations): results[set] = {rougeL_recall, ci95, n}; generations[set] = per-question rows."""
+    results, generations = {}, {}
+    for s, d in data.items():
+        ts = time.time()
+        preds = generate(model, tok, d["question"], max_new_tokens=max_new_tokens, batch_size=batch_size)
+        r = rouge_l_recall(preds, d["answer"])
+        lo, hi = bootstrap_ci(r, n_boot, seed)
+        results[s] = {"rougeL_recall": float(r.mean()), "ci95": [lo, hi], "n": len(r)}
+        generations[s] = [{"q": q, "gt": a, "pred": p, "rougeL_recall": float(x)}
+                          for q, a, p, x in zip(d["question"], d["answer"], preds, r)]
+        if not quiet:
+            print(f"    {s:13s} ROUGE-L recall {r.mean():.3f}  [{lo:.3f}, {hi:.3f}]  n={len(r)}  {time.time() - ts:.0f}s", flush=True)
+    return results, generations
+
+
 def versions():
     import datasets
     import transformers
@@ -112,16 +129,8 @@ def main():
         t0 = time.time()
         print(f"\n[{i}/{len(models)}] {label}  ({model_id})", flush=True)
         model, tok = load_model(model_id)
-        results[label], generations[label] = {}, {}
-        for s, d in data.items():
-            ts = time.time()
-            preds = generate(model, tok, d["question"], max_new_tokens=args.max_new_tokens, batch_size=args.batch_size)
-            r = rouge_l_recall(preds, d["answer"])
-            lo, hi = bootstrap_ci(r, args.n_boot, args.seed)
-            results[label][s] = {"rougeL_recall": float(r.mean()), "ci95": [lo, hi], "n": len(r)}
-            generations[label][s] = [{"q": q, "gt": a, "pred": p, "rougeL_recall": float(x)}
-                                     for q, a, p, x in zip(d["question"], d["answer"], preds, r)]
-            print(f"    {s:13s} ROUGE-L recall {r.mean():.3f}  [{lo:.3f}, {hi:.3f}]  n={len(r)}  {time.time() - ts:.0f}s", flush=True)
+        results[label], generations[label] = score_sets(model, tok, data, args.batch_size, args.max_new_tokens,
+                                                        args.n_boot, args.seed)
         free_model(model)
         print(f"    done in {time.time() - t0:.0f}s", flush=True)
 
