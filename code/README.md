@@ -68,6 +68,13 @@ python code/analysis.py rq1 --methods NPO RMU      # results/rq1_*summary.csv, f
 ```
 (`--layer` reuses the layer each method's ROUGE run selected on A_dev, so B is never used for a choice.)
 
+RQ2 k sweep (nested top-k subspace, k = 1, 2, 4, 8, 16, with random k-dim subspaces as control; ~7 min per method):
+
+```bash
+bash code/run_rq2.sh NPO RMU SimNPO > logs/rq2.log 2>&1
+python code/analysis.py rq2 --methods NPO RMU SimNPO   # results/rq2_summary.csv, figures/rq2_k_sweep.png
+```
+
 Every script takes `--limit N` for a quick smoke test.
 
 ## Undo / uninstall
