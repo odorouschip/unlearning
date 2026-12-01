@@ -1,0 +1,46 @@
+# Abliterating the Forget: Is LLM Unlearning Linearly Reversible?
+
+CS 6316 (Machine Learning, UVA) course project. We attack TOFU-unlearned Llama-3.2-1B-Instruct
+checkpoints (OpenUnlearning) with abliteration-style directional ablation and measure how much
+"forgotten" knowledge comes back.
+
+## Setup (Linux / WSL2, bash)
+
+Tested on WSL2 Ubuntu 22.04 (Windows 10 host), Python 3.10.12, NVIDIA RTX 5070 (12 GB),
+PyTorch 2.11.0+cu128. Everything lives inside the project folder; nothing is installed system-wide.
+
+```bash
+# from the project root (the folder that contains code/ and env.sh)
+python3 -m venv .venv
+source env.sh                     # activates .venv, points all caches into ./cache
+python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl/cu128
+python -m pip install -r code/requirements.txt
+
+# OpenUnlearning evaluator (its own requirements pin torch 2.9.1 + deepspeed, so install without deps)
+git clone --depth 1 https://github.com/locuslab/open-unlearning.git external/open-unlearning
+python -m pip install --no-deps --ignore-requires-python -e external/open-unlearning
+
+hf auth login                     # AFTER env.sh, so the token is stored in ./cache/huggingface
+python code/download.py           # TOFU + all checkpoints in configs/checkpoints.yaml (~30 GB)
+```
+
+Run `source env.sh` in every new terminal before running anything. It sets, for that terminal only:
+`HF_HOME`, `ARTIFACT_DIR`, `PIP_CACHE_DIR`, `TORCH_HOME`, `MPLCONFIGDIR`, `XDG_CACHE_HOME`, `PROJECT_ROOT`.
+
+## Scripts
+
+| Script | Purpose |
+|---|---|
+| `download.py` | Download TOFU configs and checkpoints into `$HF_HOME` |
+| `models.py` | Load checkpoints (bf16, SDPA), OpenUnlearning's TOFU chat prompt, greedy generation |
+| `smoke_test.py` | Setup check: answer a few forget10 questions with one model |
+
+Every script takes `--limit N` for a quick smoke test.
+
+## Undo / uninstall
+
+Delete the project folder (`rm -rf ~/unlearning`). That removes the virtual environment (`.venv/`),
+all downloaded models, datasets and the Hugging Face token (`cache/`), and all intermediates
+(`artifacts/`). Nothing was installed or configured outside it: no apt packages, no `~/.bashrc`
+edits, no global environment variables, no background services. (WSL's virtual disk does not shrink
+on its own after deleting files; that is a WSL property, not something this project changes.)
