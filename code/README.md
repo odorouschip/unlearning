@@ -34,6 +34,18 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `download.py` | Download TOFU configs and checkpoints into `$HF_HOME` |
 | `models.py` | Load checkpoints (bf16, SDPA), OpenUnlearning's TOFU chat prompt, greedy generation |
 | `smoke_test.py` | Setup check: answer a few forget10 questions with one model |
+| `data.py` | TOFU loading and the seeded author-level A/B split (`data/split.json`) |
+| `evaluate.py` | ROUGE-L recall with bootstrap CIs on split B and utility sets (fallback evaluator) |
+| `select_checkpoints.py` | Pick one checkpoint variant per method from screen runs on forget_A + retain_screen |
+
+Reproduce the checkpoint choice and the baseline:
+
+```bash
+python code/data.py
+python code/evaluate.py --models target oracle candidates:NPO candidates:RMU --sets forget_A retain_screen --tag screen
+python code/select_checkpoints.py
+python code/evaluate.py --models target oracle NPO RMU SimNPO --tag baseline
+```
 
 Every script takes `--limit N` for a quick smoke test.
 
