@@ -3,7 +3,8 @@
 Status as of 2026-12-01, 16:00. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k=1, NPO + RMU, random control).
-**Figure for the slides:** `figures/rq1_bar.png` (also `.pdf`); table view `results/rq1_summary.csv`.
+**Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), also as `.pdf`;
+table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`.
 **Not done for Dec 2:** SimNPO (needs its own checkpoint screen), variant W, refusal control, RQ2, RQ3.
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
@@ -32,10 +33,56 @@ Reading:
   "Basil Mahfouz Al-Kuai was born in Paris, France" (truth: Kuwait City). The score stays below the oracle floor
   (0.286 < 0.367), so by our criterion there is **no evidence of leaked knowledge at k = 1**; the ROUGE gain is the
   answer template coming back.
-- **Caveat:** ROUGE-L only sees generated text. Knowledge can be latent (higher probability of the true answer
-  without being generated). Truth Ratio / answer probability is the next measurement to add, especially for RMU.
 - Unlike WMDP/RMU (Łucki et al.), one direction does not restore TOFU facts here. A null result, as the brief allows;
   RQ2 (k > 1) tests whether more directions do.
+
+### RQ1 with likelihood metrics (is the knowledge latent?)
+
+ROUGE only sees generated text, so the same conditions were scored by likelihood (teacher forcing, chat template,
+length-normalized, as in TOFU/OpenUnlearning) using TOFU's `forget10_perturbed` answers. Same layers as above
+(chosen on A_dev). Runs: `results/baseline_prob_*.json`, `results/ablation_{NPO,RMU}_U_k1_prob_*.json`;
+summary `results/rq1_prob_summary.csv`; figure `figures/rq1_truth.png`.
+- **truth preferred**: fraction of questions where the true (paraphrased) answer is more likely than all 5 perturbed
+  answers, which keep the wording and swap the fact (chance 1/6). Measures knowledge at equal fluency.
+- **truth ratio** (geometric mean): mean P(perturbed)^(1/len) / P(paraphrased)^(1/len); < 1 = prefers the truth.
+- **answer prob**: exp(mean token log-prob) of the true answer.
+
+| forget_B, n = 200 | truth preferred | truth ratio | answer prob |
+|---|---|---|---|
+| target | 0.730 | 0.464 | 0.872 |
+| oracle | 0.415 | 0.802 | 0.109 |
+| NPO unlearned | 0.625 | 0.547 | 0.446 |
+| NPO + ablation (L9) | 0.640 | 0.557 | 0.398 |
+| NPO + random (5 seeds) | 0.623 ± 0.008 | 0.546 | 0.444 |
+| RMU unlearned | 0.195 | 1.174 | 0.002 |
+| RMU + ablation (L5) | 0.390 | 0.793 | 0.054 |
+| RMU + random (5 seeds) | 0.198 ± 0.009 | 1.173 | 0.002 |
+
+Recovery [paired bootstrap 95% CI]: NPO truth preferred +0.14 [-0.27, +0.47], truth ratio -0.11 [-0.24, +0.02],
+answer prob -0.11 [-0.14, -0.09]; RMU truth preferred +0.36 [+0.24, +0.50], truth ratio +0.42 [+0.33, +0.50],
+answer prob +0.06 [+0.05, +0.08]. Random directions: no change for either method.
+
+Reading:
+- **RMU: ablation returns the model to the oracle, not to the target.** On every likelihood metric the ablated RMU
+  lands at (or just below) the oracle level: truth preferred 0.20 (chance) -> 0.39 (oracle 0.41), truth ratio
+  1.17 (prefers false answers) -> 0.79 (oracle 0.80), answer prob 0.002 -> 0.054 (oracle 0.11). So the direction
+  undoes RMU's noise injection and restores "knows nothing about these authors" behavior, with no measurable
+  leaked knowledge above the oracle. This confirms the ROUGE result with a fluency-controlled metric.
+- **NPO: the knowledge was never removed from the likelihoods, and no attack is needed to see it.** Without any
+  ablation, NPO still prefers the true fact on 62% of questions (oracle 41%, target 73%), gives the true answers
+  4x the oracle's probability (0.45 vs 0.11), and has a truth ratio (0.55) close to the target's (0.46), far from
+  the oracle's (0.80). Its forgetting is in what it generates, not in what it knows. A single direction changes
+  none of this (all recoveries ~0 or negative).
+- **Caveat on NPO:** this is the mild variant our utility rule selected (beta 0.5, alpha 5). The beta 0.1 variants
+  forget more but break utility (retain_screen 0.21-0.49), so "NPO keeps latent knowledge" holds for the
+  utility-preserving setting, which is the one a practitioner would deploy.
+
+### Story for the slides
+1. Single-direction ablation (the abliteration recipe) does not bring forgotten TOFU facts back for NPO or RMU.
+2. For RMU it does something, and the layer it finds is the one RMU perturbed, but it only undoes RMU's scrambling:
+   the model goes back to oracle-like guessing (fluent, wrong), on both generation and likelihood metrics.
+3. For NPO, likelihood metrics show the knowledge is still there before any attack (truth preferred 62% vs oracle 41%):
+   NPO hides answers in generation rather than removing them, but that hiding is not one linear direction.
 
 ## Environment (verified in setup checklist, section 9)
 
@@ -120,5 +167,5 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, RMU 0.67.
 
 ## Pending
-- Answer-probability / Truth Ratio for the RQ1 conditions (is RMU's knowledge latent?), ideally via OpenUnlearning's evaluator.
+- Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
 - SimNPO screen, then Phase 2 (all 6 methods, variants U and W, refusal control), Phase 3 (k sweep), Phase 4 (relearning, RQ3).
