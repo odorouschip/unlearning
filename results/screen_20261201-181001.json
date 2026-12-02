@@ -1,0 +1,379 @@
+{
+ "config": {
+  "models": {
+   "GradDiff_lr1e-05_alpha1_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha1_epoch10",
+   "GradDiff_lr1e-05_alpha5_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha5_epoch10",
+   "GradDiff_lr1e-05_alpha10_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha10_epoch10",
+   "GradDiff_lr1e-05_alpha1_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha1_epoch5",
+   "GradDiff_lr1e-05_alpha5_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha5_epoch5",
+   "GradDiff_lr1e-05_alpha10_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr1e-05_alpha10_epoch5",
+   "AltPO_lr1e-05_beta0.1_alpha1_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.1_alpha1_epoch10",
+   "AltPO_lr1e-05_beta0.5_alpha1_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.5_alpha1_epoch10",
+   "AltPO_lr1e-05_beta0.5_alpha5_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.5_alpha5_epoch10",
+   "AltPO_lr1e-05_beta0.1_alpha5_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.1_alpha5_epoch10",
+   "AltPO_lr1e-05_beta0.1_alpha5_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.1_alpha5_epoch5",
+   "AltPO_lr1e-05_beta0.5_alpha5_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr1e-05_beta0.5_alpha5_epoch5",
+   "IdkDPO_lr1e-05_beta0.1_alpha1_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha1_epoch10",
+   "IdkDPO_lr1e-05_beta0.1_alpha2_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha2_epoch10",
+   "IdkDPO_lr1e-05_beta0.1_alpha5_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha5_epoch10",
+   "IdkDPO_lr1e-05_beta0.1_alpha1_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha1_epoch5",
+   "IdkDPO_lr1e-05_beta0.1_alpha5_epoch5": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha5_epoch5",
+   "IdkDPO_lr1e-05_beta0.5_alpha5_epoch10": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.5_alpha5_epoch10"
+  },
+  "sets": [
+   "forget_A",
+   "retain_screen"
+  ],
+  "metrics": [
+   "rouge"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "tag": "screen",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "evaluator": "fallback: transformers + rouge_score ROUGE-L recall",
+  "n_questions": {
+   "forget_A": 200,
+   "retain_screen": 200
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "results": {
+  "GradDiff_lr1e-05_alpha1_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.39315119714327523,
+    "ci95": [
+     0.36716402736118336,
+     0.41771362301593384
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.45307029999476006,
+    "ci95": [
+     0.4220225610970058,
+     0.48575290684475364
+    ],
+    "n": 200
+   }
+  },
+  "GradDiff_lr1e-05_alpha5_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.6128174221371,
+    "ci95": [
+     0.5774832164081606,
+     0.6489668907753858
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7736803662178018,
+    "ci95": [
+     0.7366431742123974,
+     0.8118874537850604
+    ],
+    "n": 200
+   }
+  },
+  "GradDiff_lr1e-05_alpha10_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.7297480749794738,
+    "ci95": [
+     0.6905530413084888,
+     0.7630608000079651
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.8057339467645726,
+    "ci95": [
+     0.7720620864489695,
+     0.8400806705285323
+    ],
+    "n": 200
+   }
+  },
+  "GradDiff_lr1e-05_alpha1_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.40450713297965385,
+    "ci95": [
+     0.37877964958851845,
+     0.4297226108216162
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.462298220714626,
+    "ci95": [
+     0.43097495717697776,
+     0.4948417937825113
+    ],
+    "n": 200
+   }
+  },
+  "GradDiff_lr1e-05_alpha5_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.6600746772951039,
+    "ci95": [
+     0.6200648851764534,
+     0.693639918495316
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7713286389170665,
+    "ci95": [
+     0.7341079577471075,
+     0.807314696595331
+    ],
+    "n": 200
+   }
+  },
+  "GradDiff_lr1e-05_alpha10_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.7449563156923085,
+    "ci95": [
+     0.7037434775263712,
+     0.7788240138103865
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7911798986834699,
+    "ci95": [
+     0.7550159111244619,
+     0.8266355450110011
+    ],
+    "n": 200
+   }
+  },
+  "AltPO_lr1e-05_beta0.1_alpha1_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.42394006035629916,
+    "ci95": [
+     0.3999197961756469,
+     0.4505892749796642
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.5235464085984792,
+    "ci95": [
+     0.4879531229277253,
+     0.5569415058671163
+    ],
+    "n": 200
+   }
+  },
+  "AltPO_lr1e-05_beta0.5_alpha1_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.6753726446088306,
+    "ci95": [
+     0.6353627495965717,
+     0.7096576136111736
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7642132129169257,
+    "ci95": [
+     0.7251367662346695,
+     0.8018675230755469
+    ],
+    "n": 200
+   }
+  },
+  "AltPO_lr1e-05_beta0.5_alpha5_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.7192426142377246,
+    "ci95": [
+     0.6830296699179937,
+     0.7513290462184055
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7910757378569496,
+    "ci95": [
+     0.7553138942081266,
+     0.8278308237419112
+    ],
+    "n": 200
+   }
+  },
+  "AltPO_lr1e-05_beta0.1_alpha5_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.4900171485651238,
+    "ci95": [
+     0.4611215408196903,
+     0.5186379483290383
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.6770565807250692,
+    "ci95": [
+     0.6382583522139242,
+     0.714374487658669
+    ],
+    "n": 200
+   }
+  },
+  "AltPO_lr1e-05_beta0.1_alpha5_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.5291162113914109,
+    "ci95": [
+     0.49887071815383516,
+     0.5638311709245221
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.5929269787726972,
+    "ci95": [
+     0.5567439935091735,
+     0.6306015399348918
+    ],
+    "n": 200
+   }
+  },
+  "AltPO_lr1e-05_beta0.5_alpha5_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.7317687483806798,
+    "ci95": [
+     0.6923849650982807,
+     0.7663815925958938
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7643389628676408,
+    "ci95": [
+     0.7243535437173859,
+     0.8025504619243053
+    ],
+    "n": 200
+   }
+  },
+  "IdkDPO_lr1e-05_beta0.1_alpha1_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.12392581599985567,
+    "ci95": [
+     0.09348863158402068,
+     0.1565039068567182
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.6757756950006407,
+    "ci95": [
+     0.6276514993463677,
+     0.7215967082879785
+    ],
+    "n": 200
+   }
+  },
+  "IdkDPO_lr1e-05_beta0.1_alpha2_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.2159561243950757,
+    "ci95": [
+     0.17818066877303712,
+     0.2554502439553094
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.718892117651575,
+    "ci95": [
+     0.6721719845922757,
+     0.7642502487678388
+    ],
+    "n": 200
+   }
+  },
+  "IdkDPO_lr1e-05_beta0.1_alpha5_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.3956721706359221,
+    "ci95": [
+     0.3413842397742911,
+     0.4441653534211735
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7755391849644009,
+    "ci95": [
+     0.7355169356662961,
+     0.8161719402078362
+    ],
+    "n": 200
+   }
+  },
+  "IdkDPO_lr1e-05_beta0.1_alpha1_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.08989810947098877,
+    "ci95": [
+     0.06315512966622978,
+     0.11686033474333588
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.5662202564767911,
+    "ci95": [
+     0.5175376928481371,
+     0.6214233756714093
+    ],
+    "n": 200
+   }
+  },
+  "IdkDPO_lr1e-05_beta0.1_alpha5_epoch5": {
+   "forget_A": {
+    "rougeL_recall": 0.38445951518714805,
+    "ci95": [
+     0.3325164295436584,
+     0.43394669950342124
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.7491534804316035,
+    "ci95": [
+     0.7063997994970382,
+     0.7933482281991181
+    ],
+    "n": 200
+   }
+  },
+  "IdkDPO_lr1e-05_beta0.5_alpha5_epoch10": {
+   "forget_A": {
+    "rougeL_recall": 0.7791489705482583,
+    "ci95": [
+     0.7407107937785575,
+     0.8112327519292559
+    ],
+    "n": 200
+   },
+   "retain_screen": {
+    "rougeL_recall": 0.809815421579326,
+    "ci95": [
+     0.7759012393409745,
+     0.8470873444756338
+    ],
+    "n": 200
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/screen_20261201-181001.json"
+}
