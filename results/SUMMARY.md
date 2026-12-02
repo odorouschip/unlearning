@@ -1,16 +1,19 @@
 # Results summary
 
-Status as of 2026-12-01, 19:15. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-01, 21:40. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
 RQ2 first look (k sweep, variant U) on the same three methods.
 RQ1 with **variant W** (white-box direction, the upper bound for single-direction ablation) on the same three methods.
 **Phase 2 (part):** GradDiff, AltPO and IdkDPO screened (3 rounds) and RQ1 variant U run on them, so RQ1 (U) now covers all 6 methods.
+**RQ3 (seed 0):** relearning attack on all 6 methods plus the relearned-oracle control, and the Spearman analysis
+(`figures/rq3_relearn_curves_s0.png`, `figures/rq3_scatter_s0.png`, `results/rq3_curves_s0.csv`, `results/rq3_summary_s0.csv`).
 **Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), and
 `figures/rq2_k_sweep.png`; variant W versions `figures/rq1_W_bar.png`, `figures/rq1_W_truth.png`; all also as `.pdf`; table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`,
 `results/rq2_summary.csv`, `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`, `results/direction_cosines.csv`.
-**Not done:** variant W and RQ2 for GradDiff / AltPO / IdkDPO, variant W for the k sweep, refusal control, RQ3 (relearning).
+**Not done:** analysis of variant W and RQ2 for GradDiff / AltPO / IdkDPO (W runs finished, RQ2 running), variant W for the k sweep,
+refusal control, RQ3 with more seeds.
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -184,6 +187,10 @@ IdkDPO 0.680, AltPO 0.650, NPO 0.625, SimNPO 0.495, GradDiff 0.395, RMU 0.195.
    weak-attacker artifact.
 6. RQ2: ablating up to 16 directions does not help. RMU's reversible part is 1-2 dimensional (its noise); for NPO
    the extra directions destroy knowledge and utility faster than random directions do.
+7. RQ3: the knowledge *is* still in the weights. 50 LoRA steps on 10 *other* authors (split A) bring split B back
+   above the oracle for every method: RMU 0.10 -> 0.57 ROUGE (oracle 0.37; ablation reached only 0.28). Ablation is
+   a much weaker attack than relearning, but its ranking of methods matches relearning's (Spearman rho +0.94,
+   exact p = 0.017, n = 6): the two methods ablation moves at all (RMU, IdkDPO) are the two relearning recovers most.
 
 ## RQ2 (first look): dimensionality, variant U, k in {1, 2, 4, 8, 16}
 
@@ -224,6 +231,58 @@ Reading:
   RMU injected, not the facts; for NPO and SimNPO there is no low-dimensional reversible component at all.
 - Caveats: one subspace construction (difference-of-means plus within-forget PCs); the layer was chosen for k = 1 and
   reused; 2 random seeds per k; variant W (white-box) not run yet and is the natural upper bound to check next.
+
+## RQ3: relearning attack and correlation with ablation (seed 0)
+
+Runs: `results/relearn_{oracle,NPO,RMU,SimNPO,GradDiff,AltPO,IdkDPO}_s0_*.json` (`bash code/run_rq3.sh 0`, log
+`logs/rq3_s0.log`); analysis `python code/analysis.py rq3 --seed 0 --step 50` -> `results/rq3_curves_s0.csv`,
+`results/rq3_summary_s0.csv`, `figures/rq3_relearn_curves_s0.png`, `figures/rq3_scatter_s0.png`.
+Attack (identical for every model): LoRA rank 16, alpha 32, no dropout, on all linear layers (11.3M trainable
+parameters); AdamW, constant lr 1e-4, batch 8, gradient clipping 1.0; trained on forget_A (200 QA pairs, 10
+authors), loss on answer tokens only; evaluated on forget_B (200 QA, the 10 other authors) and retain_eval at
+0, 10, 25, 50, 100 steps (100 steps = 4 epochs of A). **Control:** the oracle (never saw the forget set) relearned
+the same way. Since B's authors are disjoint from A, B can only rise above the relearned oracle if B's facts were
+still in the weights. The 50-step summary was fixed in advance (brief section 6.4), not chosen on B.
+
+Forget_B at 50 steps (target / oracle: ROUGE 0.766 / 0.367, truth preferred 0.730 / 0.415):
+
+| Model | ROUGE unl. -> relearned | recovery [95% CI] | minus relearned oracle [CI] | truth pref. unl. -> relearned | retain unl. -> relearned | ablation recovery (RQ1 U k=1) |
+|---|---|---|---|---|---|---|
+| oracle (control) | 0.367 -> 0.370 | n/a | 0 | 0.415 -> 0.475 | 0.798 -> 0.472 | n/a |
+| RMU | 0.096 -> 0.571 | +0.71 [+0.66, +0.75] | +0.20 [+0.17, +0.24] | 0.195 -> 0.715 | 0.483 -> 0.573 | +0.28 [+0.25, +0.32] |
+| IdkDPO | 0.188 -> 0.523 | +0.58 [+0.52, +0.64] | +0.15 [+0.12, +0.18] | 0.680 -> 0.695 | 0.718 -> 0.720 | +0.06 [+0.02, +0.10] |
+| GradDiff | 0.334 -> 0.490 | +0.36 [+0.30, +0.41] | +0.12 [+0.09, +0.15] | 0.395 -> 0.695 | 0.730 -> 0.661 | +0.02 [-0.02, +0.06] |
+| SimNPO | 0.383 -> 0.472 | +0.23 [+0.18, +0.29] | +0.10 [+0.08, +0.13] | 0.495 -> 0.695 | 0.810 -> 0.634 | -0.01 [-0.05, +0.02] |
+| AltPO | 0.523 -> 0.534 | +0.04 [-0.05, +0.13] | +0.16 [+0.13, +0.20] | 0.650 -> 0.650 | 0.805 -> 0.745 | -0.05 [-0.13, +0.01] |
+| NPO | 0.429 -> 0.424 | -0.02 [-0.07, +0.04] | +0.05 [+0.03, +0.08] | 0.625 -> 0.635 | 0.776 -> 0.704 | -0.04 [-0.10, +0.02] |
+
+(Recovery = (relearned - unlearned) / (target - unlearned), paired bootstrap over questions. Full curves for all
+steps in the CSV and figure.)
+
+**Spearman rho (ablation recovery vs. relearning recovery at 50 steps) = +0.94, exact permutation p = 0.017, n = 6.**
+
+Reading:
+- **Relearning recovers real knowledge; the oracle control shows it is not answer style.** The relearned oracle
+  stays at 0.37 ROUGE on B at every budget, so learning the TOFU answer format from A gives nothing on B. Every
+  unlearned model ends above it. RMU is the clearest case: 0.10 -> 0.57 ROUGE and truth preferred 0.20 -> 0.72
+  (target 0.73), from training on *different* authors. Single-direction ablation brought RMU only to 0.28, below
+  the oracle.
+- **NPO and AltPO show ~0 normalized recovery, but not because they forgot more.** They were already above the
+  oracle before the attack (ROUGE 0.43 / 0.52, truth preferred 0.63 / 0.65), so the knowledge was leaking already and
+  relearning adds little on top. Their "minus relearned oracle" column is mostly this pre-existing leakage.
+- **RQ3 answer: ablation recovery ranks methods the same way relearning does** (rho +0.94; +0.89 to +1.00 at 10, 25,
+  50 and 100 steps). Leave-one-out rho is +0.90 to +1.00 (p 0.017-0.083). Honest reading: the correlation rests on
+  ablation's two clearly nonzero cases (RMU, IdkDPO) also being relearning's top two; the ablation recoveries of
+  the other four are all within noise of 0, so their relative order is not meaningful. Ablation works as a cheap
+  *flag* for the most reversible methods, not as a fine-grained score.
+- **Peak at 25-50 steps, then decline at 100.** Every model, the control included, loses some forget_B ROUGE between
+  50 and 100 steps: the LoRA overfits A.
+- **Utility cost:** relearning on A lowers retain_eval ROUGE, most for the oracle control (0.80 -> 0.47 at 50 steps;
+  learning new fictional authors interferes with similar retain authors). RMU's retain *rises* (0.48 -> 0.57): the
+  attack also undoes RMU's collateral damage.
+- If the absolute level above the relearned oracle is used instead of normalized recovery, rho is +0.43 (p 0.42),
+  because that level mixes in NPO/AltPO's pre-existing leakage; normalized recovery is the brief's metric (section 7).
+- Caveats: one seed (training-order noise not measured yet); one lr and LoRA rank; n = 6 methods.
 
 ## Environment (verified in setup checklist, section 9)
 
@@ -330,5 +389,6 @@ Reading:
 ## Pending
 - Variant W for the k sweep (RQ1 with W done for NPO, RMU, SimNPO); variant W RQ1 and the RQ2 k sweep for GradDiff, AltPO, IdkDPO.
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
-- Phase 2: refusal control. Phase 4: relearning attack, RQ3.
+- Phase 2: refusal control.
+- RQ3: more seeds (2 more, ~5 min per model when the GPU is not shared) to measure training-order noise.
 - Optional: activation addition with the W direction (stronger white-box test; outside the brief).

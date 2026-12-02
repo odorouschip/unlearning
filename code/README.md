@@ -41,9 +41,11 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `test_hooks.py` | Checks the hooks (direction removed everywhere; equal to weight orthogonalization) |
 | `extract_directions.py` | Per-layer difference-of-means directions (variant U or W) from split A |
 | `ablation_attack.py` | Layer selection on A_dev, then ablation vs. random-direction control on split B |
-| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions) |
+| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions; `rq3`: relearning curves, Spearman vs. ablation) |
 | `run_rq1.sh` | RQ1 for one variant: directions, ablation attack (ROUGE), likelihood metrics at the same layer |
 | `run_rq2.sh` | RQ2 k sweep for several methods |
+| `relearning_attack.py` | RQ3 relearning attack: LoRA fine-tune on split A, evaluate split B at several step budgets |
+| `run_rq3.sh` | RQ3 relearning attack for the oracle control and every unlearned method |
 
 Reproduce the checkpoint choice and the baseline:
 
@@ -86,6 +88,18 @@ RQ2 k sweep (nested top-k subspace, k = 1, 2, 4, 8, 16, with random k-dim subspa
 bash code/run_rq2.sh NPO RMU SimNPO > logs/rq2.log 2>&1
 python code/analysis.py rq2 --methods NPO RMU SimNPO   # results/rq2_summary.csv, figures/rq2_k_sweep.png
 ```
+
+RQ3 relearning attack (LoRA rank 16 on all linear layers, lr 1e-4, batch 8, on forget_A; evaluated on forget_B
+at 0/10/25/50/100 steps; the relearned oracle is the control; ~5 min per model when the GPU is not shared):
+
+```bash
+python code/relearning_attack.py --method NPO --limit 16 --steps 2 5     # smoke test
+bash code/run_rq3.sh 0 > logs/rq3_s0.log 2>&1                           # seed 0: oracle + all 6 methods
+python code/analysis.py rq3 --seed 0 --step 50   # results/rq3_*_s0.csv, figures/rq3_relearn_curves_s0.png, rq3_scatter_s0.png
+```
+(`analysis.py rq3` needs the RQ1 variant U runs for the ablation side of the correlation.)
+
+Run one GPU job at a time: two jobs sharing the RTX 5070 each ran 5-10x slower.
 
 Every script takes `--limit N` for a quick smoke test.
 
