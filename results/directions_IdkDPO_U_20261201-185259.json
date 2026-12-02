@@ -1,0 +1,124 @@
+{
+ "config": {
+  "method": "IdkDPO",
+  "variant": "U",
+  "k_max": 16,
+  "limit": null,
+  "batch_size": 32,
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha2_epoch10",
+  "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+  "position": "last prompt token",
+  "site": "decoder layer output"
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "n_pos": 160,
+ "n_neg": 200,
+ "per_layer": [
+  {
+   "layer": 0,
+   "norm": 0.030670467764139175,
+   "d_prime": 0.4564398527145386,
+   "pc_variance_explained_k16": 0.7682439088821411
+  },
+  {
+   "layer": 1,
+   "norm": 0.06423985213041306,
+   "d_prime": 0.7202383875846863,
+   "pc_variance_explained_k16": 0.7317482233047485
+  },
+  {
+   "layer": 2,
+   "norm": 0.09801027178764343,
+   "d_prime": 0.7520451545715332,
+   "pc_variance_explained_k16": 0.6994669437408447
+  },
+  {
+   "layer": 3,
+   "norm": 0.22017288208007812,
+   "d_prime": 1.9652061462402344,
+   "pc_variance_explained_k16": 0.6404756307601929
+  },
+  {
+   "layer": 4,
+   "norm": 0.2965354025363922,
+   "d_prime": 1.1508179903030396,
+   "pc_variance_explained_k16": 0.665082573890686
+  },
+  {
+   "layer": 5,
+   "norm": 0.3498217761516571,
+   "d_prime": 1.1978070735931396,
+   "pc_variance_explained_k16": 0.6514103412628174
+  },
+  {
+   "layer": 6,
+   "norm": 0.3583560585975647,
+   "d_prime": 1.3651777505874634,
+   "pc_variance_explained_k16": 0.6070719957351685
+  },
+  {
+   "layer": 7,
+   "norm": 0.44292858242988586,
+   "d_prime": 1.5328408479690552,
+   "pc_variance_explained_k16": 0.5940243005752563
+  },
+  {
+   "layer": 8,
+   "norm": 0.4753875434398651,
+   "d_prime": 1.3518075942993164,
+   "pc_variance_explained_k16": 0.5719541907310486
+  },
+  {
+   "layer": 9,
+   "norm": 0.6662078499794006,
+   "d_prime": 1.5556267499923706,
+   "pc_variance_explained_k16": 0.5768976211547852
+  },
+  {
+   "layer": 10,
+   "norm": 0.8700328469276428,
+   "d_prime": 1.8380725383758545,
+   "pc_variance_explained_k16": 0.5692830681800842
+  },
+  {
+   "layer": 11,
+   "norm": 1.1195284128189087,
+   "d_prime": 2.2774455547332764,
+   "pc_variance_explained_k16": 0.5645976662635803
+  },
+  {
+   "layer": 12,
+   "norm": 1.491441011428833,
+   "d_prime": 2.4582443237304688,
+   "pc_variance_explained_k16": 0.5613913536071777
+  },
+  {
+   "layer": 13,
+   "norm": 2.0508339405059814,
+   "d_prime": 2.915468692779541,
+   "pc_variance_explained_k16": 0.5478811264038086
+  },
+  {
+   "layer": 14,
+   "norm": 2.892031669616699,
+   "d_prime": 3.3307101726531982,
+   "pc_variance_explained_k16": 0.5473827719688416
+  },
+  {
+   "layer": 15,
+   "norm": 4.249396800994873,
+   "d_prime": 3.725496292114258,
+   "pc_variance_explained_k16": 0.5588511824607849
+  }
+ ],
+ "directions_file": "/home/odorouschip/unlearning/artifacts/directions/IdkDPO_U.pt"
+}

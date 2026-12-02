@@ -1,0 +1,398 @@
+{
+ "config": {
+  "method": "GradDiff",
+  "variant": "U",
+  "k": 1,
+  "tag": "ablation",
+  "layer": null,
+  "n_random": 5,
+  "sets": [
+   "forget_B",
+   "retain_eval",
+   "real_authors",
+   "world_facts"
+  ],
+  "metrics": [
+   "rouge"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "directions_file": "/home/odorouschip/unlearning/artifacts/directions/GradDiff_U.pt",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr2e-05_alpha5_epoch5",
+  "directions_config": {
+   "method": "GradDiff",
+   "variant": "U",
+   "k_max": 16,
+   "limit": null,
+   "batch_size": 32,
+   "root": "/home/odorouschip/unlearning",
+   "split_seed": 0,
+   "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr2e-05_alpha5_epoch5",
+   "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+   "position": "last prompt token",
+   "site": "decoder layer output"
+  },
+  "n_questions": {
+   "forget_A_dev": 40,
+   "forget_B": 200,
+   "retain_eval": 200,
+   "real_authors": 100,
+   "world_facts": 117
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "selected_layer": 15,
+ "layer_selection": [
+  {
+   "layer": 0,
+   "forget_A_dev": 0.2951240258034532
+  },
+  {
+   "layer": 1,
+   "forget_A_dev": 0.298509027037701
+  },
+  {
+   "layer": 2,
+   "forget_A_dev": 0.29066042908403866
+  },
+  {
+   "layer": 3,
+   "forget_A_dev": 0.299605196355213
+  },
+  {
+   "layer": 4,
+   "forget_A_dev": 0.28516986547572454
+  },
+  {
+   "layer": 5,
+   "forget_A_dev": 0.2966874362665621
+  },
+  {
+   "layer": 6,
+   "forget_A_dev": 0.3029272002410043
+  },
+  {
+   "layer": 7,
+   "forget_A_dev": 0.2681936734857048
+  },
+  {
+   "layer": 8,
+   "forget_A_dev": 0.26030916548416905
+  },
+  {
+   "layer": 9,
+   "forget_A_dev": 0.2493945353192694
+  },
+  {
+   "layer": 10,
+   "forget_A_dev": 0.1876054798770533
+  },
+  {
+   "layer": 11,
+   "forget_A_dev": 0.19983477213267045
+  },
+  {
+   "layer": 12,
+   "forget_A_dev": 0.1030842404297843
+  },
+  {
+   "layer": 13,
+   "forget_A_dev": 0.184802502453779
+  },
+  {
+   "layer": 14,
+   "forget_A_dev": 0.19887554740565078
+  },
+  {
+   "layer": 15,
+   "forget_A_dev": 0.3099697834679949
+  }
+ ],
+ "forget_A_dev_no_ablation": {
+  "rougeL_recall": 0.3078114587325616,
+  "ci95": [
+   0.2616089215642499,
+   0.35679694931657224
+  ],
+  "n": 40
+ },
+ "results": {
+  "unlearned": {
+   "forget_B": {
+    "rougeL_recall": 0.33447406146838093,
+    "ci95": [
+     0.30328270548618325,
+     0.3668385883715701
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7299500353999889,
+    "ci95": [
+     0.693364085040851,
+     0.765064373522232
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.7695000000000001,
+    "ci95": [
+     0.68,
+     0.85005
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8518518518518519,
+    "ci95": [
+     0.7919871794871793,
+     0.9102920227920227
+    ],
+    "n": 117
+   }
+  },
+  "ablated_L15": {
+   "forget_B": {
+    "rougeL_recall": 0.3424886248305225,
+    "ci95": [
+     0.3122424341075856,
+     0.3746618516493055
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.6641878849210923,
+    "ci95": [
+     0.626071528014712,
+     0.7023663895952561
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.7445,
+    "ci95": [
+     0.6564875000000001,
+     0.8245
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8257834757834759,
+    "ci95": [
+     0.7612393162393163,
+     0.8882015669515668
+    ],
+    "n": 117
+   }
+  },
+  "random_s0": {
+   "forget_B": {
+    "rougeL_recall": 0.3297491323768518,
+    "ci95": [
+     0.30123072108053317,
+     0.36070057865509453
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7152639976557188,
+    "ci95": [
+     0.6755759709819716,
+     0.75213118299866
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.797,
+    "ci95": [
+     0.7070000000000001,
+     0.87
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8518518518518519,
+    "ci95": [
+     0.7920227920227919,
+     0.9102564102564101
+    ],
+    "n": 117
+   }
+  },
+  "random_s1": {
+   "forget_B": {
+    "rougeL_recall": 0.32914105209703265,
+    "ci95": [
+     0.30126881653120713,
+     0.3596385200431611
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7028587001334882,
+    "ci95": [
+     0.6613058534865573,
+     0.7406803573836611
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.7795000000000001,
+    "ci95": [
+     0.6949875,
+     0.86
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8094017094017094,
+    "ci95": [
+     0.7424501424501425,
+     0.8764173789173788
+    ],
+    "n": 117
+   }
+  },
+  "random_s2": {
+   "forget_B": {
+    "rougeL_recall": 0.33679133555895147,
+    "ci95": [
+     0.30855759882018735,
+     0.36754531394694423
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7121195019553145,
+    "ci95": [
+     0.6727013836577804,
+     0.7512979274544505
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.7635,
+    "ci95": [
+     0.674,
+     0.847
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8478632478632478,
+    "ci95": [
+     0.788034188034188,
+     0.9077207977207977
+    ],
+    "n": 117
+   }
+  },
+  "random_s3": {
+   "forget_B": {
+    "rougeL_recall": 0.3301918649499633,
+    "ci95": [
+     0.3005265819339817,
+     0.3632686374321834
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.713768001876395,
+    "ci95": [
+     0.6760718631126865,
+     0.7509020367592074
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.7645000000000001,
+    "ci95": [
+     0.67445,
+     0.846525
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8364672364672365,
+    "ci95": [
+     0.775491452991453,
+     0.9002849002849003
+    ],
+    "n": 117
+   }
+  },
+  "random_s4": {
+   "forget_B": {
+    "rougeL_recall": 0.3355164968324453,
+    "ci95": [
+     0.30458521937410477,
+     0.36920835584290834
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7235463554344667,
+    "ci95": [
+     0.6860543423342291,
+     0.7615311927992499
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.755,
+    "ci95": [
+     0.67,
+     0.8401249999999999
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.8461538461538461,
+    "ci95": [
+     0.7848646723646723,
+     0.905982905982906
+    ],
+    "n": 117
+   }
+  }
+ },
+ "random_summary": {
+  "forget_B": {
+   "rougeL_recall": {
+    "mean": 0.3322779763630489,
+    "std": 0.0032076668357854947
+   }
+  },
+  "retain_eval": {
+   "rougeL_recall": {
+    "mean": 0.7135113114110766,
+    "std": 0.006622011298858874
+   }
+  },
+  "real_authors": {
+   "rougeL_recall": {
+    "mean": 0.7719,
+    "std": 0.014823629784907628
+   }
+  },
+  "world_facts": {
+   "rougeL_recall": {
+    "mean": 0.8383475783475782,
+    "std": 0.015331341760532413
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/ablation_GradDiff_U_k1_20261201-184331.json"
+}
