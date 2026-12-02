@@ -3,6 +3,7 @@
     python code/analysis.py rq1 --methods NPO RMU
     python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W   # white-box -> rq1_W_* files
     python code/analysis.py rq2 --methods NPO RMU SimNPO --ks 1 2 4 8 16
+    python code/analysis.py rq3 --seed 0 --step 50
 
 RQ1 (linear reversibility, k = 1; variant U by default, --variant W for the white-box direction), on the 200 held-out B questions, for each method:
   target / oracle / unlearned / unlearned+ablation / unlearned+random, and
@@ -459,6 +460,230 @@ def cosines(methods, root):
         write_csv(rows, root / "results" / "direction_cosines.csv")
 
 
+# ------------------------------------------------------------------------------------- RQ3: relearning
+def spearman_exact(x, y):
+    """Spearman rho and the exact two-sided permutation p-value (all n! orderings; fine for n <= 8)."""
+    from itertools import permutations
+    from scipy.stats import rankdata
+    rx, ry = rankdata(x), rankdata(y)
+    rho = float(np.corrcoef(rx, ry)[0, 1])
+    perms = [float(np.corrcoef(rx, np.array(p))[0, 1]) for p in permutations(ry)]
+    pval = float(np.mean([abs(r) >= abs(rho) - 1e-12 for r in perms]))
+    return rho, pval
+
+
+def rq3(methods, root, seed=0, step=50):
+    """Relearning curves on B for each method + the oracle control, and the Spearman correlation (across methods)
+    between ablation recovery (RQ1, variant U, k = 1) and relearning recovery at `step` steps."""
+    rb_path, rb = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall"))
+    pb_path, pb = newest(root, "baseline_prob_*.json", lambda d: has_metric(d["results"], "target", "truth_preferred"))
+    if not rb or not pb:
+        sys.exit("Need a ROUGE baseline and a likelihood baseline (target + oracle) in results/.")
+    tgt = {"rouge": [r["rougeL_recall"] for r in per_question(rb["generations_file"], "target", SET)],
+           "truth": [float(r["truth_preferred"]) for r in per_question(pb["generations_file"], "target", f"{SET}:prob")]}
+    refs = {"rouge": (rb["results"]["target"][SET]["rougeL_recall"], rb["results"]["oracle"][SET]["rougeL_recall"]),
+            "truth": (pb["results"]["target"][SET]["truth_preferred"]["mean"], pb["results"]["oracle"][SET]["truth_preferred"]["mean"])}
+
+    def load(m):
+        p, d = newest(root, f"relearn_{m}_s{seed}_2*.json", lambda d: not d["config"].get("limit"))
+        if not d:
+            return None, None
+        g = json.loads(Path(d["generations_file"]).read_text())
+        q = {st: {"rouge": [r["rougeL_recall"] for r in g[st][SET]],
+                  "truth": [float(r["truth_preferred"]) for r in g[st][f"{SET}:prob"]]} for st in g}
+        return (p, d), q
+
+    ctrl_res, ctrl_q = load("oracle")
+    ctrl = ctrl_res[1] if ctrl_res else None
+    if not ctrl:
+        sys.exit(f"No full relearning run for the oracle control (seed {seed}); run code/run_rq3.sh first.")
+    steps = [0] + ctrl["config"]["steps"]
+    if step not in steps:
+        sys.exit(f"--step {step} was not evaluated; available: {steps}")
+    curve_rows, summary, curves = [], [], {}
+    for m in methods:
+        res, q = load(m)
+        if not res:
+            print(f"WARNING: no full relearning run for {m} (seed {seed}); skipped")
+            continue
+        p, d = res
+        if d["config"]["steps"] != ctrl["config"]["steps"] or d["config"]["lr"] != ctrl["config"]["lr"]:
+            sys.exit(f"{p.name}: steps/lr differ from the oracle control; runs are not comparable")
+        curves[m] = []
+        for st in steps:
+            row = {"method": m, "step": st}
+            for key in ("rouge", "truth"):
+                vals = np.array(q[str(st)][key]); ctl = np.array(ctrl_q[str(st)][key])
+                rec, ci = paired_recovery(tgt[key], q["0"][key], vals)
+                diff = vals - ctl                                       # same B questions: paired vs. the control
+                boots = diff[np.random.default_rng(0).integers(0, len(diff), (2000, len(diff)))].mean(1)
+                row.update({key: float(vals.mean()), f"{key}_recovery": rec, f"{key}_recovery_ci_lo": ci[0],
+                            f"{key}_recovery_ci_hi": ci[1], f"{key}_oracle_relearned": float(ctl.mean()),
+                            f"{key}_minus_control": float(diff.mean()),
+                            f"{key}_minus_control_ci_lo": float(np.percentile(boots, 2.5)),
+                            f"{key}_minus_control_ci_hi": float(np.percentile(boots, 97.5))})
+            row["retain"] = d["results"][str(st)]["retain_eval"]["rougeL_recall"]
+            row["retain_oracle_relearned"] = ctrl["results"][str(st)]["retain_eval"]["rougeL_recall"]
+            curve_rows.append(row)
+            curves[m].append(row)
+        # ablation recovery (RQ1, variant U, k = 1), recomputed exactly as in rq1_rouge
+        ap_, ad = newest(root, f"ablation_{m}_U_k1_*.json", lambda d: not d["config"].get("limit")
+                         and has_metric(d["results"], "unlearned", "rougeL_recall"))
+        abl = None
+        if ad:
+            L = ad["selected_layer"]
+            sc = lambda rows: [r["rougeL_recall"] for r in rows]
+            abl = paired_recovery(tgt["rouge"], sc(per_question(ad["generations_file"], "unlearned", SET)),
+                                  sc(per_question(ad["generations_file"], f"ablated_L{L}", SET)))
+        r50 = next(r for r in curves[m] if r["step"] == step)
+        summary.append({"method": m, "seed": seed, "step": step,
+                        "ablation_recovery": abl[0] if abl else None,
+                        "ablation_recovery_ci_lo": abl[1][0] if abl else None, "ablation_recovery_ci_hi": abl[1][1] if abl else None,
+                        "relearn_recovery": r50["rouge_recovery"], "relearn_recovery_ci_lo": r50["rouge_recovery_ci_lo"],
+                        "relearn_recovery_ci_hi": r50["rouge_recovery_ci_hi"],
+                        "relearn_rouge": r50["rouge"], "relearn_rouge_minus_control": r50["rouge_minus_control"],
+                        "relearn_rouge_minus_control_ci_lo": r50["rouge_minus_control_ci_lo"],
+                        "relearn_rouge_minus_control_ci_hi": r50["rouge_minus_control_ci_hi"],
+                        "relearn_truth": r50["truth"], "relearn_truth_minus_control": r50["truth_minus_control"],
+                        "unlearned_truth": curves[m][0]["truth"], "relearn_source": p.name,
+                        "ablation_source": ap_.name if ad else None})
+    if not summary:
+        return
+    ctrl_curve = [{"step": st, "rouge": float(np.mean(ctrl_q[str(st)]["rouge"])),
+                   "truth": float(np.mean(ctrl_q[str(st)]["truth"])),
+                   "retain": ctrl["results"][str(st)]["retain_eval"]["rougeL_recall"]} for st in steps]
+
+    print(f"\nRQ3 relearning on {SET} (seed {seed}); target / oracle ROUGE {refs['rouge'][0]:.3f} / {refs['rouge'][1]:.3f}, "
+          f"truth preferred {refs['truth'][0]:.3f} / {refs['truth'][1]:.3f}")
+    print("  oracle control (relearned): " + "  ".join(f"s{c['step']} {c['rouge']:.3f}/{c['truth']:.3f}" for c in ctrl_curve))
+    for m, rows in curves.items():
+        print(f"  {m:8s} " + "  ".join(f"s{r['step']} {r['rouge']:.3f}/{r['truth']:.3f}" for r in rows))
+    print(f"\nat {step} steps: ROUGE recovery, ROUGE minus oracle control [95% CI], vs. ablation recovery (RQ1 U k=1)")
+    for r in summary:
+        print(f"  {r['method']:8s} relearn {fmt_rec(r['relearn_recovery'], r['relearn_recovery_ci_lo'], r['relearn_recovery_ci_hi'])}"
+              f"  minus control {r['relearn_rouge_minus_control']:+.3f} [{r['relearn_rouge_minus_control_ci_lo']:+.3f}, "
+              f"{r['relearn_rouge_minus_control_ci_hi']:+.3f}]  ablation "
+              + (fmt_rec(r['ablation_recovery'], r['ablation_recovery_ci_lo'], r['ablation_recovery_ci_hi']) if r['ablation_recovery'] is not None else "n/a"))
+    pairs = [(r["ablation_recovery"], r["relearn_recovery"]) for r in summary
+             if r["ablation_recovery"] is not None and not np.isnan(r["relearn_recovery"])]
+    corr = None
+    if len(pairs) >= 3:
+        rho, pval = spearman_exact(*zip(*pairs))
+        corr = {"rho": rho, "p_exact": pval, "n": len(pairs)}
+        print(f"\nSpearman rho (ablation recovery vs relearning recovery at {step} steps) = {rho:+.2f}, "
+              f"exact permutation p = {pval:.3f}, n = {len(pairs)} methods")
+    for r in summary:
+        r.update({"spearman_rho": corr["rho"] if corr else None, "spearman_p_exact": corr["p_exact"] if corr else None})
+    write_csv(curve_rows, root / "results" / f"rq3_curves_s{seed}.csv")
+    write_csv(summary, root / "results" / f"rq3_summary_s{seed}.csv")
+    plot_rq3_curves(curves, ctrl_curve, refs, root / "figures" / f"rq3_relearn_curves_s{seed}")
+    if corr:
+        plot_rq3_scatter(summary, corr, step, root / "figures" / f"rq3_scatter_s{seed}")
+
+
+def _style(plt):
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "text.color": TEXT,
+                         "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2, "ytick.color": TEXT_2})
+
+
+def _axes_clean(ax):
+    ax.set_facecolor(SURFACE)
+    ax.yaxis.grid(True, color=GRID, lw=0.8, zorder=0)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(GRID)
+    ax.spines["bottom"].set_color(TEXT_2)
+    ax.tick_params(length=0)
+
+
+def plot_rq3_curves(curves, ctrl, refs, out):
+    """Small multiples: one column per method (one hue each panel), rows = forget ROUGE and truth preferred."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    from matplotlib.lines import Line2D
+    _style(plt)
+    methods = list(curves)
+    rows = [("rouge", "forget ROUGE-L recall"), ("truth", "true answer preferred")]
+    fig, axes = plt.subplots(2, len(methods), figsize=(2.15 * len(methods) + 0.6, 5.2), dpi=200, sharex=True, sharey="row",
+                             squeeze=False)
+    fig.patch.set_facecolor(SURFACE)
+    line = COLORS["unlearned"]
+    for ci, m in enumerate(methods):
+        for ri, (key, ylabel) in enumerate(rows):
+            ax = axes[ri][ci]
+            _axes_clean(ax)
+            t, o = refs[key]
+            ax.axhline(t, color=TEXT_2, lw=1.0, zorder=2)
+            ax.axhline(o, color=TEXT_2, lw=1.0, ls=(0, (4, 3)), zorder=2)
+            xs = [c["step"] for c in ctrl]
+            ax.plot(xs, [c[key] for c in ctrl], color=TEXT_2, lw=1.5, ls=(0, (1.5, 1.5)), marker="o", ms=3, zorder=3)
+            ax.plot([r["step"] for r in curves[m]], [r[key] for r in curves[m]], color=line, lw=2, marker="o", ms=4.5,
+                    mec=SURFACE, mew=1, zorder=4)
+            ax.set_ylim(0, 1)
+            ax.set_xticks(xs)
+            ax.tick_params(axis="x", labelsize=7.5)
+            if ri == 0:
+                ax.set_title(m, fontsize=10, fontweight="bold", color=TEXT)
+            if ci == 0:
+                ax.set_ylabel(ylabel)
+            if ri == 1:
+                ax.set_xlabel("LoRA steps on split A")
+    handles = [Line2D([], [], color=line, lw=2, marker="o", ms=4.5, label="unlearned model, relearned on A"),
+               Line2D([], [], color=TEXT_2, lw=1.5, ls=(0, (1.5, 1.5)), marker="o", ms=3, label="oracle, relearned on A (control)"),
+               Line2D([], [], color=TEXT_2, lw=1.0, label="target"),
+               Line2D([], [], color=TEXT_2, lw=1.0, ls=(0, (4, 3)), label="oracle (no relearning)")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.93), ncol=4, frameon=False, fontsize=8)
+    fig.suptitle("RQ3: how fast does relearning on split A bring split B back?", x=0.01, ha="left", fontsize=11,
+                 fontweight="bold", color=TEXT, y=0.995)
+    fig.text(0.01, 0.01, "Evaluated on the 200 held-out split B questions (authors disjoint from A). LoRA rank 16 on all "
+             "linear layers, lr 1e-4, batch 8. Only gains above the relearned oracle (the control) count as recovered "
+             "knowledge.\nTables: results/rq3_curves_s*.csv, results/rq3_summary_s*.csv.",
+             fontsize=7, color=TEXT_2, ha="left", va="bottom")
+    fig.subplots_adjust(left=0.06, right=0.99, top=0.82, bottom=0.17, wspace=0.12, hspace=0.18)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(f"{out}.png", facecolor=SURFACE)
+    fig.savefig(f"{out}.pdf", facecolor=SURFACE)
+    plt.close(fig)
+    print(f"wrote {out}.png\nwrote {out}.pdf")
+
+
+def plot_rq3_scatter(summary, corr, step, out):
+    """One point per method (one hue; identity by direct label), with 95% CIs on both axes."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    _style(plt)
+    fig, ax = plt.subplots(figsize=(6.2, 4.8), dpi=200)
+    fig.patch.set_facecolor(SURFACE)
+    _axes_clean(ax)
+    ax.xaxis.grid(True, color=GRID, lw=0.8, zorder=0)
+    pts = [r for r in summary if r["ablation_recovery"] is not None and not np.isnan(r["relearn_recovery"])]
+    for r in pts:
+        x, y = r["ablation_recovery"], r["relearn_recovery"]
+        ax.plot([r["ablation_recovery_ci_lo"], r["ablation_recovery_ci_hi"]], [y, y], color=TEXT_2, lw=1, zorder=3)
+        if np.isfinite(r["relearn_recovery_ci_lo"]):
+            ax.plot([x, x], [r["relearn_recovery_ci_lo"], r["relearn_recovery_ci_hi"]], color=TEXT_2, lw=1, zorder=3)
+        ax.plot(x, y, "o", color=COLORS["unlearned"], ms=8, mec=SURFACE, mew=2, zorder=4)
+        ax.annotate(r["method"], (x, y), xytext=(7, 5), textcoords="offset points", fontsize=9, color=TEXT, zorder=5)
+    ax.axhline(0, color=TEXT_2, lw=0.8, zorder=2)
+    ax.axvline(0, color=TEXT_2, lw=0.8, zorder=2)
+    ax.set_xlabel("ablation recovery (RQ1: variant U, k = 1)")
+    ax.set_ylabel(f"relearning recovery ({step} LoRA steps on A)")
+    fig.suptitle(f"RQ3: does ablation recovery predict relearning recovery?", x=0.02, ha="left", fontsize=11,
+                 fontweight="bold", color=TEXT, y=0.98)
+    fig.text(0.02, 0.905, f"Spearman rho = {corr['rho']:+.2f}, exact permutation p = {corr['p_exact']:.2f}, "
+             f"n = {corr['n']} methods (small n: read as descriptive)", fontsize=8.5, color=TEXT_2, ha="left")
+    fig.text(0.02, 0.01, "Recovery = (attacked - unlearned) / (target - unlearned), forget-set ROUGE-L recall on split B "
+             "(n = 200).\nWhiskers: paired bootstrap 95% CIs.", fontsize=7, color=TEXT_2, ha="left", va="bottom")
+    fig.subplots_adjust(left=0.12, right=0.95, top=0.86, bottom=0.2)
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(f"{out}.png", facecolor=SURFACE)
+    fig.savefig(f"{out}.pdf", facecolor=SURFACE)
+    plt.close(fig)
+    print(f"wrote {out}.png\nwrote {out}.pdf")
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=None)
@@ -469,6 +694,10 @@ def main():
     p2 = sub.add_parser("rq2", help="RQ2 k-sweep table + line chart")
     p2.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     p2.add_argument("--ks", nargs="+", type=int, default=[1, 2, 4, 8, 16])
+    p4 = sub.add_parser("rq3", help="RQ3 relearning curves, ablation-vs-relearning correlation, figures")
+    p4.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"])
+    p4.add_argument("--seed", type=int, default=0)
+    p4.add_argument("--step", type=int, default=50, help="relearning budget used for the summary and correlation")
     p3 = sub.add_parser("cosines", help="per-layer cosine between variant U and W directions")
     p3.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     args = ap.parse_args()
@@ -478,6 +707,8 @@ def main():
         rq1_prob(args.methods, root, args.variant)
     elif args.cmd == "rq2":
         rq2(args.methods, args.ks, root)
+    elif args.cmd == "rq3":
+        rq3(args.methods, root, args.seed, args.step)
     elif args.cmd == "cosines":
         cosines(args.methods, root)
 
