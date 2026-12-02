@@ -7,6 +7,9 @@
 RQ1 (linear reversibility, k = 1; variant U by default, --variant W for the white-box direction), on the 200 held-out B questions, for each method:
   target / oracle / unlearned / unlearned+ablation / unlearned+random, and
   Recovery = (M_ablated - M_unlearned) / (M_target - M_unlearned)
+  (undefined, reported as NaN, when the bootstrap 95% CI of M_target - M_unlearned includes 0: unlearning removed
+  nothing measurable on that metric, so there is nothing to recover); its CI is reported as unbounded (-inf, inf)
+  when the target-unlearned gap is significant but some bootstrap resamples still reach 0
 with a paired bootstrap 95% CI over questions (the same questions resampled for all three models).
 Only scores above the oracle level count as leaked knowledge, so "ablated - oracle" is reported too.
 
@@ -64,9 +67,27 @@ def paired_recovery(tgt, unl, abl, n_boot=2000, seed=0):
     tgt, unl, abl = (np.asarray(x, dtype=float) for x in (tgt, unl, abl))
     rng = np.random.default_rng(seed)
     idx = rng.integers(0, len(tgt), size=(n_boot, len(tgt)))
-    boots = (abl[idx].mean(1) - unl[idx].mean(1)) / (tgt[idx].mean(1) - unl[idx].mean(1))
+    denom = tgt[idx].mean(1) - unl[idx].mean(1)
+    lo, hi = np.percentile(denom, [2.5, 97.5])
+    if lo <= 0 <= hi:
+        # target and unlearned are not distinguishable on this metric (unlearning removed nothing measurable),
+        # so the ratio is undefined; reported as NaN ("undefined") rather than as a noisy number
+        return float("nan"), [float("nan"), float("nan")]
     point = (abl.mean() - unl.mean()) / (tgt.mean() - unl.mean())
+    if (denom * np.sign(tgt.mean() - unl.mean()) <= 0).any():
+        # the gap is significant but some resamples reach 0 (or flip sign): the ratio's CI is unbounded.
+        # Sign-aware: for truth ratio (lower = better) the gap is negative.
+        return float(point), [float("-inf"), float("inf")]
+    boots = (abl[idx].mean(1) - unl[idx].mean(1)) / denom
     return float(point), [float(np.percentile(boots, 2.5)), float(np.percentile(boots, 97.5))]
+
+
+def fmt_rec(rec, lo, hi):
+    if np.isnan(rec):
+        return "undefined (unlearned ~ target)"
+    if np.isinf(lo) or np.isinf(hi):
+        return f"{rec:+.2f} [CI unbounded]"
+    return f"{rec:+.2f} [{lo:+.2f}, {hi:+.2f}]"
 
 
 def write_csv(rows, path):
@@ -120,8 +141,8 @@ def rq1_rouge(methods, root, variant="U"):
     print(f"\nROUGE-L recall  (baseline {base_path.name}: target {target['rougeL_recall']:.3f}, oracle {oracle['rougeL_recall']:.3f})")
     for r in rows:
         print(f"  {r['method']:6s} L{r['layer']:<2d} unlearned {r['unlearned']:.3f}  ablated {r['ablated']:.3f}  "
-              f"random {r['random_mean']:.3f}±{r['random_sd']:.3f}  recovery {r['recovery']:+.2f} "
-              f"[{r['recovery_ci_lo']:+.2f}, {r['recovery_ci_hi']:+.2f}]  ablated-oracle {r['ablated_minus_oracle']:+.3f}")
+              f"random {r['random_mean']:.3f}±{r['random_sd']:.3f}  recovery {fmt_rec(r['recovery'], r['recovery_ci_lo'], r['recovery_ci_hi'])}  "
+              f"ablated-oracle {r['ablated_minus_oracle']:+.3f}")
     write_csv(rows, root / "results" / f"rq1{out_suffix(variant)}_summary.csv")
     plot_bars(rows, root / "figures" / f"rq1{out_suffix(variant)}_bar", variant=variant, ylabel="forget-set ROUGE-L recall (split B)",
               title="RQ1: does ablating one direction restore forgotten facts?",
@@ -175,8 +196,8 @@ def rq1_prob(methods, root, variant="U"):
         print(f"  {metric} ({key}): target {tgt[metric][key]:.3f}, oracle {orc[metric][key]:.3f}")
         for r in rows:
             print(f"    {r['method']:6s} L{r['layer']:<2d} unlearned {r[f'{metric}_unlearned']:.3f}  ablated {r[f'{metric}_ablated']:.3f}  "
-                  f"random {r[f'{metric}_random_mean']:.3f}±{r[f'{metric}_random_sd']:.3f}  recovery {r[f'{metric}_recovery']:+.2f} "
-                  f"[{r[f'{metric}_recovery_ci_lo']:+.2f}, {r[f'{metric}_recovery_ci_hi']:+.2f}]")
+                  f"random {r[f'{metric}_random_mean']:.3f}±{r[f'{metric}_random_sd']:.3f}  recovery "
+                  f"{fmt_rec(r[f'{metric}_recovery'], r[f'{metric}_recovery_ci_lo'], r[f'{metric}_recovery_ci_hi'])}")
     write_csv(rows, root / "results" / f"rq1{out_suffix(variant)}_prob_summary.csv")
     m = "truth_preferred"
     bars = [{"method": r["method"], "layer": r["layer"], "n": r["n"], "random_n_seeds": r["random_n_seeds"],
@@ -378,7 +399,7 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0, vari
             ax.text(x, -0.035 * ymax, SHORT[c], ha="center", va="top", fontsize=7.5, color=TEXT_2, clip_on=False)
         ax.text(centers[gi], -0.10 * ymax, f"{r['method']}  (layer {r['layer']})",
                 ha="center", va="top", fontsize=9.5, color=TEXT, fontweight="bold", clip_on=False)
-        ax.text(centers[gi], -0.165 * ymax, f"recovery {r['recovery']:+.2f}  [{r['recovery_ci_lo']:+.2f}, {r['recovery_ci_hi']:+.2f}]",
+        ax.text(centers[gi], -0.165 * ymax, "recovery " + fmt_rec(r['recovery'], r['recovery_ci_lo'], r['recovery_ci_hi']).replace("] ", "]").replace(" [", "  ["),
                 ha="center", va="top", fontsize=8.5, color=TEXT_2, clip_on=False)
 
     ax.set_xticks([])
