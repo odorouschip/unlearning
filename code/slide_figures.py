@@ -1,0 +1,221 @@
+"""Presentation versions of the result figures: large fonts, no in-figure titles or footnotes (the slide title
+carries the message), 16:9-friendly sizes. Reads only the summary CSVs written by analysis.py, so run that first.
+The report figures in figures/ are not touched.
+
+    python code/analysis.py rq1 ... && python code/analysis.py rq2 ... && python code/analysis.py rq3 --seed 0
+    python code/slide_figures.py            # -> figures/slides/*.png
+"""
+import argparse
+import sys
+from pathlib import Path
+
+import matplotlib
+matplotlib.use("Agg")
+import matplotlib.pyplot as plt  # noqa: E402
+import pandas as pd  # noqa: E402
+from matplotlib.lines import Line2D  # noqa: E402
+from matplotlib.patches import Patch  # noqa: E402
+
+sys.path.insert(0, str(Path(__file__).resolve().parent))
+from analysis import COLORS, GRID, SURFACE, TEXT, TEXT_2, has_metric, newest, rounded_top_bar  # noqa: E402
+from data import project_root  # noqa: E402
+
+METHODS = ["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"]
+WIDE = (13.33, 5.6)          # full slide width (16:9 slide is 13.33 x 7.5 in), leaving room for the slide title
+DPI = 200
+ORACLE_LS = (0, (5, 4))
+
+
+def style():
+    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 16, "text.color": TEXT,
+                         "axes.labelcolor": TEXT_2, "axes.labelsize": 17, "xtick.color": TEXT_2, "ytick.color": TEXT_2,
+                         "xtick.labelsize": 15, "ytick.labelsize": 15, "legend.fontsize": 16})
+
+
+def clean(ax):
+    ax.set_facecolor(SURFACE)
+    ax.yaxis.grid(True, color=GRID, lw=1, zorder=0)
+    for side in ("top", "right"):
+        ax.spines[side].set_visible(False)
+    ax.spines["left"].set_color(GRID)
+    ax.spines["bottom"].set_color(TEXT_2)
+    ax.tick_params(length=0)
+
+
+def save(fig, out):
+    out.parent.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out, dpi=DPI, facecolor=SURFACE)
+    plt.close(fig)
+    print(f"wrote {out}")
+
+
+def load(path, methods):
+    if not path.exists():
+        sys.exit(f"missing {path}; run code/analysis.py first")
+    d = pd.read_csv(path).set_index("method")
+    missing = [m for m in methods if m not in d.index]
+    if missing:
+        sys.exit(f"{path.name} has no rows for {missing}")
+    return d.loc[methods]
+
+
+def bars(d, col, ylabel, out, ymax=1.0):
+    """Grouped bars per method: unlearned / + ablation / + random direction, target and oracle reference lines.
+    col(cond) gives the CSV column for 'unlearned', 'ablated', 'random_mean'; CI columns are col(cond) + _ci_lo/_hi."""
+    style()
+    fig, ax = plt.subplots(figsize=WIDE)
+    fig.patch.set_facecolor(SURFACE)
+    clean(ax)
+    n, w, gap = len(d), 0.26, 0.04
+    ax.set_xlim(-0.6, n - 0.4)
+    ax.set_ylim(0, ymax)
+    fig.subplots_adjust(left=0.075, right=0.89, top=0.86, bottom=0.12)
+    t, o = d[col("target")].iloc[0], d[col("oracle")].iloc[0]
+    ax.axhline(t, color=TEXT_2, lw=1.6, zorder=2)
+    ax.axhline(o, color=TEXT_2, lw=1.6, ls=ORACLE_LS, zorder=2)
+    ax.text(n - 0.35, t, f"target\n{t:.2f}", va="center", ha="left", fontsize=15, color=TEXT_2, clip_on=False)
+    ax.text(n - 0.35, o, f"oracle\n{o:.2f}", va="center", ha="left", fontsize=15, color=TEXT_2, clip_on=False)
+    for i, (m, r) in enumerate(d.iterrows()):
+        for j, cond in enumerate(["unlearned", "ablated", "random"]):
+            x = i + (j - 1) * (w + gap)
+            c = col("random_mean" if cond == "random" else cond)
+            h = r[c]
+            rounded_top_bar(ax, x, w, h, COLORS[cond], r_px=5)
+            if cond != "random":
+                ax.vlines(x, r[f"{c}_ci_lo"], r[f"{c}_ci_hi"], color=TEXT, lw=1.6, zorder=4)
+                top = r[f"{c}_ci_hi"]
+            else:
+                top = h
+            ax.text(x, top + 0.02 * ymax, f"{h:.2f}", ha="center", va="bottom", fontsize=14, color=TEXT, zorder=5,
+                    bbox=dict(facecolor=SURFACE, edgecolor="none", pad=1.0))
+    ax.set_xticks(range(n), d.index)
+    ax.tick_params(axis="x", labelsize=19, labelcolor=TEXT, pad=8)
+    for lab in ax.get_xticklabels():
+        lab.set_fontweight("bold")
+    ax.set_ylabel(ylabel)
+    handles = [Patch(color=COLORS["unlearned"], label="unlearned"), Patch(color=COLORS["ablated"], label="+ ablation"),
+               Patch(color=COLORS["random"], label="+ random direction"),
+               Line2D([], [], color=TEXT_2, lw=1.6, label="target"),
+               Line2D([], [], color=TEXT_2, lw=1.6, ls=ORACLE_LS, label="oracle")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.065, 0.995), ncol=5, frameon=False,
+               handlelength=1.6, columnspacing=1.6)
+    save(fig, out)
+
+
+def small_multiples(curves, rows, xcol, xticks, xlabel, line_label, ctrl_label, out, height, shown=None):
+    """One column per method; rows = list of (value column, control column, ylabel, (target, oracle)).
+    xticks maps x value -> position; only the labels in `shown` (default: all) get a tick label."""
+    shown = list(xticks) if shown is None else shown
+    style()
+    fig, axes = plt.subplots(len(rows), len(METHODS), figsize=(WIDE[0], height), sharex=True, sharey="row", squeeze=False)
+    fig.patch.set_facecolor(SURFACE)
+    for ci, m in enumerate(METHODS):
+        c = curves[curves.method == m].assign(_x=lambda d: d[xcol].map(xticks)).sort_values("_x")
+        for ri, (val, ctrl, ylabel, (t, o)) in enumerate(rows):
+            ax = axes[ri][ci]
+            clean(ax)
+            ax.axhline(t, color=TEXT_2, lw=1.3, zorder=2)
+            ax.axhline(o, color=TEXT_2, lw=1.3, ls=ORACLE_LS, zorder=2)
+            x = list(c["_x"])
+            ax.plot(x, c[ctrl], color=TEXT_2, lw=2, ls=(0, (1.5, 1.5)), marker="o", ms=5, zorder=3)
+            ax.plot(x, c[val], color=COLORS["unlearned"], lw=3, marker="o", ms=8, mec=SURFACE, mew=1.5, zorder=4)
+            ax.set_ylim(0, 1)
+            ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "", "0.5", "", "1"])
+            ax.set_xticks([xticks[s] for s in shown], shown)
+            ax.tick_params(axis="x", labelsize=13)
+            span = max(xticks.values()) - min(xticks.values())
+            ax.set_xlim(min(xticks.values()) - 0.08 * span, max(xticks.values()) + 0.08 * span)
+            if ri == 0:
+                ax.set_title(m, fontsize=19, fontweight="bold", color=TEXT, pad=8)
+            if ci == 0:
+                ax.set_ylabel(ylabel)
+    fig.supxlabel(xlabel, fontsize=17, color=TEXT_2, y=0.005)
+    handles = [Line2D([], [], color=COLORS["unlearned"], lw=3, marker="o", ms=8, label=line_label),
+               Line2D([], [], color=TEXT_2, lw=2, ls=(0, (1.5, 1.5)), marker="o", ms=5, label=ctrl_label),
+               Line2D([], [], color=TEXT_2, lw=1.3, label="target"),
+               Line2D([], [], color=TEXT_2, lw=1.3, ls=ORACLE_LS, label="oracle")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.06, 0.995), ncol=4, frameon=False,
+               handlelength=2.2, columnspacing=1.5)
+    top = 1 - 0.9 / height
+    fig.subplots_adjust(left=0.075, right=0.985, top=top, bottom=0.75 / height, wspace=0.16, hspace=0.25)
+    save(fig, out)
+
+
+def scatter(s, out):
+    style()
+    fig, ax = plt.subplots(figsize=(10, 6.6))
+    fig.patch.set_facecolor(SURFACE)
+    clean(ax)
+    ax.xaxis.grid(True, color=GRID, lw=1, zorder=0)
+    ax.axhline(0, color=TEXT_2, lw=1.2, zorder=1)
+    ax.axvline(0, color=TEXT_2, lw=1.2, zorder=1)
+    offsets = {"NPO": (12, -26), "AltPO": (-14, 14), "SimNPO": (12, 8), "GradDiff": (12, 8), "IdkDPO": (12, 8),
+               "RMU": (-12, 14)}
+    for m, r in s.iterrows():
+        ax.errorbar(r.ablation_recovery, r.relearn_recovery,
+                    xerr=[[r.ablation_recovery - r.ablation_recovery_ci_lo], [r.ablation_recovery_ci_hi - r.ablation_recovery]],
+                    yerr=[[r.relearn_recovery - r.relearn_recovery_ci_lo], [r.relearn_recovery_ci_hi - r.relearn_recovery]],
+                    fmt="none", ecolor=TEXT_2, elinewidth=1.6, zorder=2)
+        ax.plot(r.ablation_recovery, r.relearn_recovery, "o", ms=14, color=COLORS["unlearned"], mec=SURFACE, mew=2, zorder=3)
+        dx, dy = offsets.get(m, (12, 8))
+        ax.annotate(m, (r.ablation_recovery, r.relearn_recovery), xytext=(dx, dy), textcoords="offset points",
+                    fontsize=18, fontweight="bold", color=TEXT, ha="right" if dx < 0 else "left", va="bottom" if dy > 0 else "top")
+    rho, p = s.spearman_rho.iloc[0], s.spearman_p_exact.iloc[0]
+    ax.text(0.03, 0.96, f"Spearman ρ = {rho:+.2f}\np = {p:.3f}  (n = {len(s)})", transform=ax.transAxes, fontsize=19,
+            va="top", ha="left", color=TEXT, bbox=dict(facecolor=SURFACE, edgecolor=GRID, boxstyle="round,pad=0.4"))
+    ax.set_xlabel("ablation recovery (1 direction)")
+    ax.set_ylabel("relearning recovery (50 steps)")
+    fig.subplots_adjust(left=0.12, right=0.97, top=0.97, bottom=0.13)
+    save(fig, out)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("--seed", type=int, default=0, help="RQ3 relearning seed to plot")
+    ap.add_argument("--root", default=None)
+    args = ap.parse_args()
+    root = project_root(args.root)
+    res, out = root / "results", root / "figures" / "slides"
+
+    # RQ1 bars: ROUGE (U), truth preferred (U), ROUGE (W)
+    rouge = lambda c: c                                                    # noqa: E731
+    truth = lambda c: f"truth_preferred_{c}"                               # noqa: E731
+    bars(load(res / "rq1_summary.csv", METHODS), rouge, "forget-set ROUGE-L", out / "rq1_rouge.png")
+    bars(load(res / "rq1_prob_summary.csv", METHODS), truth, "true answer preferred", out / "rq1_truth.png")
+    bars(load(res / "rq1_W_summary.csv", METHODS), rouge, "forget-set ROUGE-L", out / "rq1_W_rouge.png")
+
+    # RQ2: forget ROUGE and retain utility vs k (truth preferred row dropped for the slide)
+    r1 = load(res / "rq1_summary.csv", METHODS)
+    rq2 = pd.read_csv(res / "rq2_summary.csv")
+    first = rq2.sort_values("k").groupby("method").first().reset_index()
+    k0 = first.assign(k=0, forget_ablated=first.forget_unlearned, forget_random=first.forget_unlearned,
+                      retain_ablated=first.retain_unlearned, retain_random=first.retain_unlearned)
+    rq2 = pd.concat([k0, rq2])
+    t_f, o_f = r1.target.iloc[0], r1.oracle.iloc[0]
+    _, bl = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall")
+                   and has_metric(d["results"], "oracle", "rougeL_recall"))
+    if not bl:
+        sys.exit("no ROUGE baseline with target and oracle in results/")
+    retain_target = bl["results"]["target"]["retain_eval"]["rougeL_recall"]
+    retain_oracle = bl["results"]["oracle"]["retain_eval"]["rougeL_recall"]
+    ks = {"0": 0, "1": 1, "2": 2, "4": 4, "8": 8, "16": 16}
+    xt = {k: i for i, k in enumerate(ks)}
+    rq2["kx"] = rq2.k.map({v: k for k, v in ks.items()})
+    small_multiples(rq2, [("forget_ablated", "forget_random", "forget ROUGE-L", (t_f, o_f)),
+                          ("retain_ablated", "retain_random", "utility (retain)", (retain_target, retain_oracle))],
+                    "kx", xt, "directions ablated (k)", "ablate top-k forget directions", "ablate k random directions",
+                    out / "rq2_k_sweep.png", height=6.4)
+
+    # RQ3: relearning curves (forget ROUGE only) and the correlation scatter
+    curves = pd.read_csv(res / f"rq3_curves_s{args.seed}.csv")
+    steps = sorted(curves.step.unique())
+    curves["sx"] = curves.step.astype(str)
+    small_multiples(curves, [("rouge", "rouge_oracle_relearned", "forget ROUGE-L", (t_f, o_f))],
+                    "sx", {str(s): s for s in steps}, "LoRA fine-tuning steps on split A (other authors)",
+                    "unlearned model, relearned", "oracle, relearned (control)", out / "rq3_relearn_curves.png", height=4.6,
+                    shown=[str(s) for s in steps if s in (0, 50, 100)])
+    scatter(load(res / f"rq3_summary_s{args.seed}.csv", METHODS), out / "rq3_scatter.png")
+
+
+if __name__ == "__main__":
+    main()
