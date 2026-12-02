@@ -246,10 +246,10 @@ We then measure how much "forgotten" knowledge comes back.
 ### Slide 9: But the knowledge is still there
 - **Figure:** `figures/slides/rq1_truth.png` (full width).
 - Bullets:
-  - Before any attack, several models still prefer the true fact far more often than the oracle (0.42):
+  - Before any attack, several models still prefer the true fact far more often than the oracle (0.41, as labeled in the figure; exact value 0.415):
     - IdkDPO 0.68;
     - AltPO 0.65;
-    - NPO 0.63;
+    - NPO 0.62 (exact value 0.625, labeled 0.62 in the figure);
     - for comparison, the target is 0.73.
   - They **hide** answers rather than deleting them, but not along one direction: ablation does not change these
     numbers.
@@ -502,7 +502,7 @@ The test set is split B: 200 questions about 10 fictional authors never used to 
     that answers in the right style with invented facts gets about 0.37.
   - That is exactly why we use the oracle as the floor, plus a likelihood metric that controls for style.
 - **"Why do NPO and AltPO show no recovery? Are they robust?"**
-  - No. They were already above the oracle before any attack (0.43 and 0.52 ROUGE; truth preferred 0.63 and
+  - No. They were already above the oracle before any attack (0.43 and 0.52 ROUGE; truth preferred 0.62 and
     0.65). There was little left to recover.
   - Their unlearning was weak on the held-out authors, even though they passed our selection rule on the held-in
     authors.
