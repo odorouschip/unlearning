@@ -22,7 +22,9 @@ notes, a description of every figure, all the numbers, and Q&A prep.
   - At most about 5 short bullets per slide. Put details in the speaker notes, not on the slide.
   - Each slide gets speaker notes of about 3 to 6 sentences.
 - **Figures:**
-  - The result figures already exist as PNG files (paths below). Place them where the outline says "Figure:".
+  - The result figures already exist as PNG files in `figures/slides/`, made for slides: large fonts, a legend, and
+    no title or footnote inside the image (the slide title carries the message). Place them where the outline
+    says "Figure:".
   - Do not redraw or re-plot them. If you cannot embed images, put a clearly marked placeholder box with the
     file name.
   - Most figures are wide (aspect ratio about 2:1 to 3.5:1), so give them the full slide width with the title
@@ -229,7 +231,7 @@ We then measure how much "forgotten" knowledge comes back.
     attack.
 
 ### Slide 8: RQ1: one direction brings almost nothing back
-- **Figure:** `figures/rq1_bar.png` (full width).
+- **Figure:** `figures/slides/rq1_rouge.png` (full width).
 - Bullets:
   - For 5 of 6 methods, ablation changes ROUGE by about 0.03 or less, about the same as a random direction.
   - RMU: 0.10 → 0.29, but it **stays below the oracle (0.37)**. The answers become fluent but wrong.
@@ -242,7 +244,7 @@ We then measure how much "forgotten" knowledge comes back.
   - This differs from Łucki et al.'s WMDP result.
 
 ### Slide 9: But the knowledge is still there
-- **Figure:** `figures/rq1_truth.png` (full width).
+- **Figure:** `figures/slides/rq1_truth.png` (full width).
 - Bullets:
   - Before any attack, several models still prefer the true fact far more often than the oracle (0.42):
     - IdkDPO 0.68;
@@ -262,7 +264,7 @@ We then measure how much "forgotten" knowledge comes back.
     level (0.39), not above.
 
 ### Slide 10: Stronger attackers: more directions, and a white-box direction
-- **Figure:** `figures/rq2_k_sweep.png` (full width; 6 columns, one per method).
+- **Figure:** `figures/slides/rq2_k_sweep.png` (full width; 6 columns, one per method).
 - Bullets:
   - **RQ2:** ablating up to 16 directions never brings more back. It mostly destroys utility faster than random
     directions do.
@@ -272,7 +274,7 @@ We then measure how much "forgotten" knowledge comes back.
     - ROUGE goes 0.19 → 0.43, slightly **above** the oracle.
     - A realistic attacker, who sees only the unlearned model, cannot find it.
 - Speaker notes:
-  - Each column is one method. Rows are forget ROUGE, truth preferred, and utility on the retain set.
+  - Each column is one method. The top row is forget-set ROUGE; the bottom row is utility on the retain set.
   - Blue = ablating the top-k forget directions; gray dotted = random directions.
   - For RMU, the reversible part is 1 to 2 dimensional, and it is the noise RMU injected.
   - For a stronger test, we also computed a "white-box" direction from target minus unlearned activations. An
@@ -285,7 +287,7 @@ We then measure how much "forgotten" knowledge comes back.
   - That attack needs the original model, so it is an upper bound, not a realistic threat.
 
 ### Slide 11: RQ3: relearning brings the knowledge back
-- **Figure:** `figures/rq3_relearn_curves_s0.png` (full width).
+- **Figure:** `figures/slides/rq3_relearn_curves.png` (full width).
 - Bullets:
   - The attack: fine-tune with LoRA on the **10 split-A authors only**, then test on the 10 *different* split-B
     authors.
@@ -309,7 +311,7 @@ We then measure how much "forgotten" knowledge comes back.
     200 QA pairs.
 
 ### Slide 12: RQ3: cheap ablation predicts which methods break
-- **Figure:** `figures/rq3_scatter_s0.png` (centered; this figure is closer to square).
+- **Figure:** `figures/slides/rq3_scatter.png` (left two thirds of the slide; bullets on the right).
 - Bullets:
   - Spearman ρ = **+0.94**, exact permutation p = 0.017, n = 6 methods.
   - It is robust: ρ is between +0.89 and +1.00 at every step budget, and between +0.90 and +1.00 when any single
@@ -396,19 +398,18 @@ We then measure how much "forgotten" knowledge comes back.
 
 ## 3. Figures (what each one shows)
 
-All paths are relative to the project folder. Each figure also exists as a PDF.
+All paths are relative to the project folder. These are the slide versions (`python code/slide_figures.py`); the detailed report versions with titles and footnotes are in `figures/` (PNG and PDF).
 
 | File | Shape | What it shows | Used on |
 |---|---|---|---|
-| `figures/rq1_bar.png` | very wide (3.5:1) | Bars per method: unlearned (blue), + ablation (orange), + random direction (green), forget-set ROUGE on split B, with target (solid) and oracle (dashed) lines and the recovery with CI under each method | Slide 8 |
-| `figures/rq1_truth.png` | very wide | Same layout, metric = truth preferred | Slide 9 |
-| `figures/rq1_W_bar.png` | very wide | Same as rq1_bar but with the white-box direction; IdkDPO's orange bar jumps to 0.43 | Slide 10 (alternative) or backup |
-| `figures/rq1_W_truth.png` | very wide | White-box version of rq1_truth | Backup |
-| `figures/rq2_k_sweep.png` | wide (2:1) | 6 columns (methods) × 3 rows (forget ROUGE, truth preferred, retain ROUGE) vs. number of directions k; blue = forget subspace, gray dotted = random | Slide 10 |
-| `figures/rq3_relearn_curves_s0.png` | wide (2.6:1) | 6 columns × 2 rows (forget ROUGE, truth preferred) vs. LoRA steps (0 to 100); blue = unlearned model relearned, gray dotted = oracle relearned (control) | Slide 11 |
-| `figures/rq3_scatter_s0.png` | near square | One labeled dot per method: ablation recovery (x) vs. relearning recovery at 50 steps (y), with CI whiskers; ρ and p in the subtitle | Slide 12 |
+| `figures/slides/rq1_rouge.png` | wide (2.4:1) | Bars per method: unlearned (blue), + ablation (orange), + random direction (green); forget-set ROUGE on split B with value labels and 95% CI whiskers; target (solid) and oracle (dashed) lines labeled at the right | Slide 8 |
+| `figures/slides/rq1_truth.png` | wide (2.4:1) | Same layout, metric = truth preferred | Slide 9 |
+| `figures/slides/rq1_W_rouge.png` | wide (2.4:1) | Same as rq1_rouge but with the white-box direction; IdkDPO's orange bar jumps to 0.43 | Slide 10 (alternative) or backup |
+| `figures/slides/rq2_k_sweep.png` | wide (2.1:1) | 6 columns (methods) x 2 rows (forget ROUGE on top, utility on the retain set below) vs. number of directions k = 0 to 16; blue = forget directions, gray dotted = random directions | Slide 10 |
+| `figures/slides/rq3_relearn_curves.png` | wide (2.9:1) | 6 columns, forget ROUGE vs. LoRA steps (0 to 100); blue = unlearned model relearned, gray dotted = oracle relearned (control); target and oracle lines | Slide 11 |
+| `figures/slides/rq3_scatter.png` | 3:2 | One labeled dot per method: ablation recovery (x) vs. relearning recovery at 50 steps (y), with CI whiskers; a box with Spearman rho = +0.94, p = 0.017 | Slide 12 |
 
-If slide 10 gets crowded, use only `rq2_k_sweep.png` there and move `rq1_W_bar.png` to a backup slide.
+If slide 10 gets crowded, use only `figures/slides/rq2_k_sweep.png` there and move `figures/slides/rq1_W_rouge.png` to a backup slide.
 
 ---
 

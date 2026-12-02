@@ -46,6 +46,7 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `run_rq2.sh` | RQ2 k sweep for several methods |
 | `relearning_attack.py` | RQ3 relearning attack: LoRA fine-tune on split A, evaluate split B at several step budgets |
 | `run_rq3.sh` | RQ3 relearning attack for the oracle control and every unlearned method |
+| `slide_figures.py` | Presentation versions of the figures (large fonts, no titles or footnotes) in `figures/slides/`, from the summary CSVs |
 
 Reproduce the checkpoint choice and the baseline:
 
@@ -98,6 +99,8 @@ bash code/run_rq3.sh 0 > logs/rq3_s0.log 2>&1                           # seed 0
 python code/analysis.py rq3 --seed 0 --step 50   # results/rq3_*_s0.csv, figures/rq3_relearn_curves_s0.png, rq3_scatter_s0.png
 ```
 (`analysis.py rq3` needs the RQ1 variant U runs for the ablation side of the correlation.)
+
+Presentation figures (after the analyses above): `python code/slide_figures.py` -> `figures/slides/*.png`.
 
 Run one GPU job at a time: two jobs sharing the RTX 5070 each ran 5-10x slower.
 
