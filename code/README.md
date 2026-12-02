@@ -50,15 +50,16 @@ Reproduce the checkpoint choice and the baseline:
 ```bash
 python code/data.py
 python code/evaluate.py --models target oracle candidates:NPO candidates:RMU --sets forget_A retain_screen --tag screen
+python code/evaluate.py --models candidates:SimNPO candidates:GradDiff candidates:AltPO candidates:IdkDPO --sets forget_A retain_screen --tag screen
 python code/select_checkpoints.py
-python code/evaluate.py --models target oracle NPO RMU SimNPO --tag baseline
+python code/evaluate.py --models target oracle NPO RMU SimNPO GradDiff AltPO IdkDPO --tag baseline
 ```
 
 RQ1 (about 4 min per method on an RTX 5070):
 
 ```bash
 python code/test_hooks.py --model target --limit 8
-for m in NPO RMU; do
+for m in NPO RMU; do   # or: bash code/run_rq1.sh U NPO RMU SimNPO GradDiff AltPO IdkDPO
   python code/extract_directions.py --method $m --variant U
   python code/ablation_attack.py --method $m --variant U
 done
