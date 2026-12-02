@@ -213,9 +213,6 @@ def rq1_prob(methods, root, variant="U"):
 
 
 # ----------------------------------------------------------------------------------------- RQ2: k sweep
-METHOD_COLORS = ["#6a4ce2", "#008a17", "#f2a600"]  # violet, green, yellow: validated all-pairs; distinct from RQ1's
-
-
 def rq2(methods, ks, root):
     rb_path, rb = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall")
                          and has_metric(d["results"], "oracle", "rougeL_recall"))
@@ -275,63 +272,56 @@ def rq2(methods, ks, root):
 
 
 def plot_rq2(rows, refs, methods, out):
+    """Small multiples: one column per method, rows = forget ROUGE, truth preferred, retain ROUGE.
+    One hue per panel (ablated subspace) plus a gray dashed random-subspace control, so any number of methods fits."""
     import matplotlib
     matplotlib.use("Agg")
     import matplotlib.pyplot as plt
     from matplotlib.lines import Line2D
-
-    plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "text.color": TEXT,
-                         "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2, "ytick.color": TEXT_2})
-    panels = [("forget", "forget ROUGE-L recall", "Generated answers (forget_B)"),
-              ("truth", "true answer preferred", "Likelihood: true fact preferred (forget_B)"),
-              ("retain", "retain ROUGE-L recall", "Utility: retain_eval (higher = less damage)")]
-    fig, axes = plt.subplots(1, 3, figsize=(10.5, 3.9), dpi=200, sharex=True)
+    _style(plt)
+    panels = [("forget", "forget ROUGE-L recall"), ("truth", "true answer preferred"), ("retain", "retain ROUGE-L recall")]
+    fig, axes = plt.subplots(3, len(methods), figsize=(2.15 * len(methods) + 0.6, 7.0), dpi=200, sharex=True,
+                             sharey="row", squeeze=False)
     fig.patch.set_facecolor(SURFACE)
+    line = COLORS["unlearned"]
     ks = sorted({r["k"] for r in rows})
     xs = {k: i + 1 for i, k in enumerate(ks)}          # equal spacing; x = 0 is "no ablation"
-    for ax, (key, ylabel, title) in zip(axes, panels):
-        ax.set_facecolor(SURFACE)
-        t, o = refs[key]
-        for yv, style in [(t, "-"), (o, (0, (4, 3)))]:
-            ax.axhline(yv, color=TEXT_2, lw=1, ls=style, zorder=1)
-        ref_labels = [((t + o) / 2, "target ≈ oracle")] if abs(t - o) < 0.05 else [(t, "target"), (o, "oracle")]
-        for yv, txt in ref_labels:
-            ax.text(len(ks) + 0.45, yv, txt, ha="left", va="center", fontsize=7, color=TEXT_2, clip_on=False)
-        for mi, m in enumerate(methods):
-            mr = sorted((r for r in rows if r["method"] == m), key=lambda r: r["k"])
-            c = METHOD_COLORS[mi]
-            x = [0] + [xs[r["k"]] for r in mr]
-            ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_ablated"] for r in mr], color=c, lw=2, marker="o",
-                    ms=4.5, mec=SURFACE, mew=1.5, zorder=3, solid_capstyle="round")
-            ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_random"] for r in mr], color=c, lw=1.5, ls=(0, (3, 2)),
-                    zorder=2, alpha=0.9)
-            if key == "truth":       # direct labels where the methods are far apart: the start of the middle panel
-                ax.text(0.12, mr[0][f"{key}_unlearned"] + 0.045, m, color=TEXT, fontsize=7.5, va="bottom", ha="left",
-                        bbox=dict(facecolor=SURFACE, edgecolor="none", pad=0.6))
-        ax.set_title(title, fontsize=8.5, color=TEXT, loc="left")
-        ax.set_ylabel(ylabel)
-        ax.set_ylim(0, 1)
-        ax.set_xlim(-0.3, len(ks) + 0.3)
-        ax.set_xticks([0] + [xs[k] for k in ks], ["none"] + [str(k) for k in ks])
-        ax.set_xlabel("directions ablated (k)")
-        ax.yaxis.grid(True, color=GRID, lw=0.8, zorder=0)
-        for s in ("top", "right"):
-            ax.spines[s].set_visible(False)
-        ax.spines["left"].set_color(GRID)
-        ax.spines["bottom"].set_color(TEXT_2)
-        ax.tick_params(length=0)
-    handles = [Line2D([], [], color=METHOD_COLORS[i], lw=2, marker="o", ms=4.5, mec=SURFACE, label=m) for i, m in enumerate(methods)]
-    handles += [Line2D([], [], color=TEXT_2, lw=2, label="ablate top-k forget subspace"),
-                Line2D([], [], color=TEXT_2, lw=1.5, ls=(0, (3, 2)), label="ablate random k-dim subspace")]
-    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.93), ncol=len(handles), frameon=False, fontsize=8)
+    for ci, m in enumerate(methods):
+        mr = sorted((r for r in rows if r["method"] == m), key=lambda r: r["k"])
+        x = [0] + [xs[r["k"]] for r in mr]
+        for ri, (key, ylabel) in enumerate(panels):
+            ax = axes[ri][ci]
+            _axes_clean(ax)
+            t, o = refs[key]
+            ax.axhline(t, color=TEXT_2, lw=1.0, zorder=2)
+            ax.axhline(o, color=TEXT_2, lw=1.0, ls=(0, (4, 3)), zorder=2)
+            ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_random"] for r in mr], color=TEXT_2, lw=1.5,
+                    ls=(0, (1.5, 1.5)), marker="o", ms=3, zorder=3)
+            ax.plot(x, [mr[0][f"{key}_unlearned"]] + [r[f"{key}_ablated"] for r in mr], color=line, lw=2, marker="o",
+                    ms=4.5, mec=SURFACE, mew=1, zorder=4)
+            ax.set_ylim(0, 1)
+            ax.set_xlim(-0.4, len(ks) + 0.4)
+            ax.set_xticks([0] + [xs[k] for k in ks], ["none"] + [str(k) for k in ks])
+            ax.tick_params(axis="x", labelsize=7.5)
+            if ri == 0:
+                ax.set_title(f"{m} (layer {mr[0]['layer']})", fontsize=10, fontweight="bold", color=TEXT)
+            if ci == 0:
+                ax.set_ylabel(ylabel)
+            if ri == len(panels) - 1:
+                ax.set_xlabel("directions ablated (k)")
+    handles = [Line2D([], [], color=line, lw=2, marker="o", ms=4.5, label="ablate top-k forget subspace"),
+               Line2D([], [], color=TEXT_2, lw=1.5, ls=(0, (1.5, 1.5)), marker="o", ms=3, label="ablate random k-dim subspace (control)"),
+               Line2D([], [], color=TEXT_2, lw=1.0, label="target"),
+               Line2D([], [], color=TEXT_2, lw=1.0, ls=(0, (4, 3)), label="oracle")]
+    fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.945), ncol=4, frameon=False, fontsize=8)
     fig.suptitle("RQ2: does ablating more directions bring more back?", x=0.01, ha="left", fontsize=11,
                  fontweight="bold", color=TEXT, y=0.995)
     n_rand = rows[0]["n_random"]
     fig.text(0.01, 0.01, f"Variant U, nested subspace (k = 1 is the RQ1 direction), layer from RQ1's A_dev selection, "
-             f"ablated at every layer and position; n = 200 held-out questions (split B).\nRandom control: mean of "
-             f"{n_rand} random k-dimensional subspaces. Results table: results/rq2_summary.csv.",
-             fontsize=7, color=TEXT_2, ha="left", va="bottom")
-    fig.subplots_adjust(left=0.06, right=0.91, top=0.78, bottom=0.22, wspace=0.36)
+             f"ablated at every layer and position; forget rows: n = 200 held-out questions (split B); retain row: utility "
+             f"(higher = less damage).\nRandom control: mean of {n_rand} random k-dimensional subspaces. "
+             f"Results table: results/rq2_summary.csv.", fontsize=7, color=TEXT_2, ha="left", va="bottom")
+    fig.subplots_adjust(left=0.06, right=0.99, top=0.86, bottom=0.11, wspace=0.12, hspace=0.22)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(f"{out}.png", facecolor=SURFACE)
     fig.savefig(f"{out}.pdf", facecolor=SURFACE)
