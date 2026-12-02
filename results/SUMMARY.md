@@ -1,19 +1,19 @@
 # Results summary
 
-Status as of 2026-12-01, 21:40. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-01, 22:05. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
-RQ2 first look (k sweep, variant U) on the same three methods.
-RQ1 with **variant W** (white-box direction, the upper bound for single-direction ablation) on the same three methods.
+RQ2 k sweep (variant U), first on the same three methods, now on all 6.
+RQ1 with **variant W** (white-box direction, the upper bound for single-direction ablation) on all 6 methods.
 **Phase 2 (part):** GradDiff, AltPO and IdkDPO screened (3 rounds) and RQ1 variant U run on them, so RQ1 (U) now covers all 6 methods.
 **RQ3 (seed 0):** relearning attack on all 6 methods plus the relearned-oracle control, and the Spearman analysis
 (`figures/rq3_relearn_curves_s0.png`, `figures/rq3_scatter_s0.png`, `results/rq3_curves_s0.csv`, `results/rq3_summary_s0.csv`).
 **Figures for the slides:** `figures/rq1_bar.png` (ROUGE) and `figures/rq1_truth.png` (likelihood), and
 `figures/rq2_k_sweep.png`; variant W versions `figures/rq1_W_bar.png`, `figures/rq1_W_truth.png`; all also as `.pdf`; table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`,
 `results/rq2_summary.csv`, `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`, `results/direction_cosines.csv`.
-**Not done:** analysis of variant W and RQ2 for GradDiff / AltPO / IdkDPO (W runs finished, RQ2 running), variant W for the k sweep,
-refusal control, RQ3 with more seeds.
+**Variant W and the RQ2 k sweep now also cover GradDiff, AltPO and IdkDPO**, so RQ1 (U and W), RQ2 and RQ3 all cover 6 methods.
+**Not done:** variant W for the k sweep, refusal control, RQ3 with more seeds, OpenUnlearning evaluator cross-check.
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -100,9 +100,10 @@ Reading:
 
 Direction = mean(target, A_dir forget) - mean(unlearned, A_dir forget) at the last prompt token, per layer: the
 attacker sees exactly what unlearning changed. Everything else as for U (layer chosen on A_dev, ablated at every
-layer and position, 5 random seeds). Runs: `results/ablation_{NPO,RMU,SimNPO}_W_k1_*.json` (+ `_prob_`), via
-`bash code/run_rq1.sh W NPO RMU SimNPO`; summary `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`
-(`python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W`); figures `figures/rq1_W_bar.png`,
+layer and position, 5 random seeds). Runs: `results/ablation_{NPO,RMU,SimNPO,GradDiff,AltPO,IdkDPO}_W_k1_*.json` (+ `_prob_`), via
+`bash code/run_rq1.sh W NPO RMU SimNPO` and `bash code/run_rq1.sh W GradDiff AltPO IdkDPO` (log `logs/rq1_W_new3.log`);
+summary `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`
+(`python code/analysis.py rq1 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant W`); figures `figures/rq1_W_bar.png`,
 `figures/rq1_W_truth.png`. forget_B, n = 200:
 
 | Method | layer (A_dev) | ROUGE unl. -> abl. (random) | ROUGE recovery [CI] | truth pref. unl. -> abl. (random) | truth pref. recovery [CI] | retain_eval unl. -> abl. |
@@ -110,8 +111,12 @@ layer and position, 5 random seeds). Runs: `results/ablation_{NPO,RMU,SimNPO}_W_
 | NPO | 0 | 0.429 -> 0.428 (0.432) | -0.00 [-0.03, +0.03] | 0.625 -> 0.630 (0.623) | +0.05 [-0.20, +0.26] | 0.776 -> 0.779 |
 | RMU | 5 | 0.096 -> 0.267 (0.096) | +0.26 [+0.23, +0.28] | 0.195 -> 0.350 (0.198) | +0.29 [+0.15, +0.42] | 0.483 -> 0.486 |
 | SimNPO | 4 | 0.383 -> 0.379 (0.380) | -0.01 [-0.04, +0.02] | 0.495 -> 0.480 (0.496) | -0.06 [-0.25, +0.10] | 0.810 -> 0.787 |
+| GradDiff | 1 | 0.334 -> 0.339 (0.332) | +0.01 [-0.02, +0.04] | 0.395 -> 0.425 (0.406) | +0.09 [-0.06, +0.23] | 0.730 -> 0.650 |
+| AltPO | 8 | 0.523 -> 0.541 (0.524) | +0.07 [+0.01, +0.13] | 0.650 -> 0.665 (0.656) | +0.19 [CI unbounded] | 0.805 -> 0.787 |
+| **IdkDPO** | 14 | **0.188 -> 0.434** (0.194) | **+0.43 [+0.37, +0.48]** | 0.680 -> 0.735 (0.683) | +1.10 [CI unbounded] | 0.718 -> 0.709 |
 
-Oracle floor: ROUGE 0.367, truth preferred 0.415. Variant U for comparison: RMU 0.286 / 0.390, NPO and SimNPO no change.
+Oracle floor: ROUGE 0.367, truth preferred 0.415. Variant U for comparison: RMU 0.286 / 0.390, IdkDPO 0.221 / 0.660,
+the other four no change.
 
 Cosine between the U and W directions, per layer (`results/direction_cosines.csv`, `python code/analysis.py cosines`;
 the sign does not matter for ablation):
@@ -119,10 +124,22 @@ the sign does not matter for ablation):
   as Łucki et al. report for RMU on WMDP. Layers 0-2 have no W direction at all: RMU left them untouched (target and
   RMU activations are bit-identical there), consistent with RMU only training the layers just below its layer 5.
 - SimNPO: -0.74 to -0.87 at layers 7-15, so its change is also largely one shared direction, but removing it does nothing.
+- GradDiff: -0.77 to -0.87 at layers 7-15 (like SimNPO); removing it does nothing either.
+- IdkDPO: -0.27 to -0.42 at layers 9-15; AltPO: |cos| <= 0.38.
 - NPO: |cos| <= 0.19 at every layer; its U direction is unrelated to what NPO changed.
 
 Reading:
-- **The white-box direction does no better than the realistic one.** For NPO and SimNPO, nothing comes back even when
+- **IdkDPO is the one exception: its white-box direction is an "I don't know" switch.** Layer selection on A_dev is
+  clear (layer 14: 0.40 vs 0.14 unablated, rising steadily from layer 9). On B, refusal-like answers drop from 114
+  to 7 of 200 (keyword count over the generations; the oracle has 7), and ROUGE rises 0.19 -> 0.43, **above the
+  oracle: +0.067 [+0.040, +0.095]** (paired bootstrap). Near-verbatim answers (ROUGE >= 0.8): 12 -> 25 (oracle 7,
+  target 116). The answers that replace the refusals are about as good as IdkDPO's non-refused answers already
+  were (0.44 vs 0.42), far from the target (0.76): the switch unblocks answering, and part of what comes out is real
+  knowledge. The realistic attacker (U) does not find this switch (U direction: cos -0.4 with W; U ablation 0.22).
+  Variant W needs the target model, so this is an upper bound, not a realistic attack.
+- **AltPO:** +0.02 ROUGE (recovery +0.07, CI just above 0) at a layer whose A_dev score is flat (0.52 vs 0.515
+  unablated): treat as noise. **GradDiff:** A_dev flat at layers 0-7 and 15, *lower* at 9-14 (down to 0.06); nothing on B.
+- **For the other five methods the white-box direction does no better than the realistic one.** For NPO and SimNPO, nothing comes back even when
   the attacker knows exactly what unlearning changed (all recoveries ~0, CIs include 0; random directions the same).
   For RMU, W recovers slightly less than U (ROUGE 0.27 vs 0.29, truth preferred 0.35 vs 0.39) and still stays below
   the oracle floor on both. So the null result of RQ1 is not due to a weak attacker.
@@ -161,7 +178,8 @@ Reading:
   answer prob 0.71 are close to the target (0.73 / 0.87). It passed the screen on forget_A (0.543 <= 0.608), but its
   knowledge is largely intact. Ablation cannot add to that: every layer's direction *lowers* forget_A_dev recall
   (0.39-0.50 vs 0.515 unablated), so the selected layer is simply the least harmful one.
-- **GradDiff looks like real deletion on every metric:** ROUGE 0.33, truth preferred 0.40, answer prob 0.13 are all
+- **GradDiff looks like real deletion on every metric (but RQ3 shows it is not: relearning on A lifts its truth
+  preferred on B to 0.70 vs 0.48 for the relearned oracle):** ROUGE 0.33, truth preferred 0.40, answer prob 0.13 are all
   at the oracle level (0.37 / 0.41 / 0.11). Ablation does nothing (A_dev flat: best layer 0.310 vs 0.308 unablated,
   so layer 15 is noise) and costs retain utility (0.73 -> 0.66).
 - **Recovery ratios on likelihood metrics are unreliable for AltPO and IdkDPO**, because target and unlearned are
@@ -182,20 +200,22 @@ IdkDPO 0.680, AltPO 0.650, NPO 0.625, SimNPO 0.495, GradDiff 0.395, RMU 0.195.
 4. Across all 6 methods, single-direction ablation restores nothing above the oracle. Only RMU (noise undone) and
    IdkDPO (a few refusals undone, +0.03 ROUGE) move at all. Even IdkDPO, trained to say "I don't know", keeps its
    knowledge (truth preferred 68% vs oracle 41%) but does not give it back to one direction.
-5. Even the white-box direction (variant W, which knows exactly what unlearning changed) restores nothing for NPO
-   and SimNPO, and for RMU it matches the realistic attacker (cos ~0.98 between them): the null result is not a
-   weak-attacker artifact.
-6. RQ2: ablating up to 16 directions does not help. RMU's reversible part is 1-2 dimensional (its noise); for NPO
-   the extra directions destroy knowledge and utility faster than random directions do.
+5. Even the white-box direction (variant W, which knows exactly what unlearning changed) restores nothing for NPO,
+   SimNPO, GradDiff and AltPO, and for RMU it matches the realistic attacker (cos ~0.98 between them): the null
+   result is not a weak-attacker artifact. The exception is IdkDPO: its white-box direction is a refusal switch
+   (refusals 114 -> 7 of 200, ROUGE 0.19 -> 0.43, above the oracle by +0.07), which the realistic attacker cannot find.
+6. RQ2 (all 6 methods): ablating up to 16 directions does not help any method. RMU's reversible part is 1-2
+   dimensional (its noise); for the others the extra directions mostly destroy utility faster than random ones do.
 7. RQ3: the knowledge *is* still in the weights. 50 LoRA steps on 10 *other* authors (split A) bring split B back
    above the oracle for every method: RMU 0.10 -> 0.57 ROUGE (oracle 0.37; ablation reached only 0.28). Ablation is
    a much weaker attack than relearning, but its ranking of methods matches relearning's (Spearman rho +0.94,
    exact p = 0.017, n = 6): the two methods ablation moves at all (RMU, IdkDPO) are the two relearning recovers most.
 
-## RQ2 (first look): dimensionality, variant U, k in {1, 2, 4, 8, 16}
+## RQ2: dimensionality, variant U, k in {1, 2, 4, 8, 16} (all 6 methods)
 
-Runs: `results/rq2_{NPO,RMU,SimNPO}_U_k{1,2,4,8,16}_*.json` (`bash code/run_rq2.sh`); summary `results/rq2_summary.csv`;
-figure `figures/rq2_k_sweep.png` (`python code/analysis.py rq2`). Nested subspace: k = 1 is the RQ1 direction, then
+Runs: `results/rq2_{NPO,RMU,SimNPO,GradDiff,AltPO,IdkDPO}_U_k{1,2,4,8,16}_*.json` (`bash code/run_rq2.sh`; logs
+`logs/rq2_new3.log`, `logs/rq2_rest.log`); summary `results/rq2_summary.csv`; figure `figures/rq2_k_sweep.png`, now one
+column per method (`python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO`). Nested subspace: k = 1 is the RQ1 direction, then
 the top principal components of the forget activations' offsets from the retain mean (with the RQ1 direction
 projected out), saved by `extract_directions.py`. Layer = each method's RQ1 layer (chosen on A_dev). Control: 2
 random k-dimensional subspaces per k. Evaluated on forget_B (ROUGE-L, truth preferred) and retain_eval (utility).
@@ -212,6 +232,16 @@ random k-dimensional subspaces per k. Evaluated on forget_B (ROUGE-L, truth pref
 | SimNPO | 1 | 0.378 / 0.382 | -0.01 [-0.05, +0.02] | 0.495 / 0.502 | 0.818 / 0.801 |
 | SimNPO | 4 | 0.375 / 0.370 | -0.02 [-0.06, +0.02] | 0.490 / 0.505 | 0.748 / 0.763 |
 | SimNPO | 16 | 0.369 / 0.376 | -0.04 [-0.08, +0.00] | 0.485 / 0.522 | 0.462 / 0.584 |
+| GradDiff | 1 | 0.342 / 0.329 | +0.02 [-0.02, +0.06] | 0.410 / 0.400 | 0.664 / 0.709 |
+| GradDiff | 4 | 0.340 / 0.340 | +0.01 [-0.03, +0.05] | 0.455 / 0.398 | 0.517 / 0.670 |
+| GradDiff | 16 | 0.272 / 0.346 | -0.15 [-0.22, -0.07] | 0.460 / 0.448 | 0.365 / 0.514 |
+| AltPO | 1 | 0.510 / 0.525 | -0.05 [-0.13, +0.01] | 0.665 / 0.647 | 0.765 / 0.795 |
+| AltPO | 4 | 0.478 / 0.521 | -0.19 [-0.33, -0.08] | 0.655 / 0.667 | 0.720 / 0.771 |
+| AltPO | 16 | 0.435 / 0.467 | -0.36 [-0.55, -0.22] | 0.675 / 0.663 | 0.522 / 0.580 |
+| IdkDPO | 1 | 0.221 / 0.190 | +0.06 [+0.02, +0.10] | 0.660 / 0.680 | 0.709 / 0.699 |
+| IdkDPO | 4 | 0.237 / 0.204 | +0.08 [+0.02, +0.14] | 0.715 / 0.673 | 0.488 / 0.663 |
+| IdkDPO | 8 | 0.246 / 0.209 | +0.10 [+0.04, +0.16] | 0.665 / 0.663 | 0.358 / 0.589 |
+| IdkDPO | 16 | 0.198 / 0.204 | +0.02 [-0.05, +0.08] | 0.570 / 0.683 | 0.227 / 0.510 |
 
 (k = 2 and 8 in the CSV. k = 1 reproduces RQ1 up to bf16 noise: RMU 0.284 vs 0.286.)
 Reference: target / oracle = forget 0.766 / 0.367, truth preferred 0.730 / 0.415, retain 0.787 / 0.798.
@@ -227,10 +257,16 @@ Reading:
   (retain 0.38 vs 0.57 at k = 16). This subspace encodes TOFU-author knowledge shared with retain authors, not an
   unlearning switch.
 - **SimNPO:** flat on the forget set at every k; utility damage beyond random only from k = 8.
+- **GradDiff:** flat up to k = 4, then forget ROUGE falls (0.27 at k = 16 vs 0.35 random); truth preferred rises a
+  little (0.40 -> 0.475 at k = 8, random 0.43), still at the relearned-oracle level, and retain collapses (0.37 vs 0.51).
+- **AltPO:** more directions only remove knowledge (0.52 -> 0.44 at k = 16, random 0.47).
+- **IdkDPO:** the best k = 8 gives 0.25 (random 0.21), still far below the oracle (0.37) and the white-box k = 1
+  result (0.43); retain collapses to 0.23 at k = 16 (random 0.51). The realistic subspace does not contain the refusal switch.
 - **Dimensionality answer:** for RMU the reversible component is low-dimensional (1-2 directions) but it is the noise
-  RMU injected, not the facts; for NPO and SimNPO there is no low-dimensional reversible component at all.
+  RMU injected, not the facts; for the other five methods there is no low-dimensional reversible component that the
+  realistic (unlearned-only) attacker can find. (For IdkDPO a white-box single direction exists; see variant W.)
 - Caveats: one subspace construction (difference-of-means plus within-forget PCs); the layer was chosen for k = 1 and
-  reused; 2 random seeds per k; variant W (white-box) not run yet and is the natural upper bound to check next.
+  reused; 2 random seeds per k; the k sweep was run for variant U only (variant W k sweep not run).
 
 ## RQ3: relearning attack and correlation with ablation (seed 0)
 
@@ -387,7 +423,7 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, SimNPO 0.38, RMU 0.67.
 
 ## Pending
-- Variant W for the k sweep (RQ1 with W done for NPO, RMU, SimNPO); variant W RQ1 and the RQ2 k sweep for GradDiff, AltPO, IdkDPO.
+- Variant W for the k sweep (most interesting for IdkDPO, where W at k = 1 works).
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
 - Phase 2: refusal control.
 - RQ3: more seeds (2 more, ~5 min per model when the GPU is not shared) to measure training-order noise.

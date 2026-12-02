@@ -86,7 +86,7 @@ RQ2 k sweep (nested top-k subspace, k = 1, 2, 4, 8, 16, with random k-dim subspa
 
 ```bash
 bash code/run_rq2.sh NPO RMU SimNPO > logs/rq2.log 2>&1
-python code/analysis.py rq2 --methods NPO RMU SimNPO   # results/rq2_summary.csv, figures/rq2_k_sweep.png
+python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO   # results/rq2_summary.csv, figures/rq2_k_sweep.png
 ```
 
 RQ3 relearning attack (LoRA rank 16 on all linear layers, lr 1e-4, batch 8, on forget_A; evaluated on forget_B
