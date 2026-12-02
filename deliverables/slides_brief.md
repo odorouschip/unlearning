@@ -407,6 +407,8 @@ All paths are relative to the project folder. These are the slide versions (`pyt
 | `figures/slides/rq1_W_rouge.png` | wide (2.4:1) | Same as rq1_rouge but with the white-box direction; IdkDPO's orange bar jumps to 0.43 | Slide 10 (alternative) or backup |
 | `figures/slides/rq2_k_sweep.png` | wide (2.1:1) | 6 columns (methods) x 2 rows (forget ROUGE on top, utility on the retain set below) vs. number of directions k = 0 to 16; blue = forget directions, gray dotted = random directions | Slide 10 |
 | `figures/slides/rq3_relearn_curves.png` | wide (2.9:1) | 6 columns, forget ROUGE vs. LoRA steps (0 to 100); blue = unlearned model relearned, gray dotted = oracle relearned (control); target and oracle lines | Slide 11 |
+| `figures/slides/rq2_k_sweep_full.png` | 1.7:1 | Full version of rq2_k_sweep with a third row (truth preferred, in the middle): all methods flat except RMU; use instead of rq2_k_sweep if the slide has room | Slide 10 (alternative) |
+| `figures/slides/rq3_relearn_curves_full.png` | 2:1 | Full version of rq3_relearn_curves with a second row (truth preferred): every method ends well above the relearned oracle; RMU and GradDiff climb to about the target level | Slide 11 (alternative) |
 | `figures/slides/rq3_scatter.png` | 3:2 | One labeled dot per method: ablation recovery (x) vs. relearning recovery at 50 steps (y), with CI whiskers; a box with Spearman rho = +0.94, p = 0.017 | Slide 12 |
 
 If slide 10 gets crowded, use only `figures/slides/rq2_k_sweep.png` there and move `figures/slides/rq1_W_rouge.png` to a backup slide.
