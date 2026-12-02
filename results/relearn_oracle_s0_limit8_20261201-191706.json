@@ -1,0 +1,84 @@
+{
+ "config": {
+  "method": "oracle",
+  "steps": [
+   1
+  ],
+  "train_part": "forget_A",
+  "lr": 0.0001,
+  "batch_size": 8,
+  "lora_r": 16,
+  "lora_alpha": 32,
+  "seed": 0,
+  "sets": [
+   "forget_B"
+  ],
+  "metrics": [
+   "rouge"
+  ],
+  "eval_batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "limit": 8,
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "model_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_retain90",
+  "lora": {
+   "r": 16,
+   "lora_alpha": 32,
+   "lora_dropout": 0.0,
+   "target_modules": [
+    "q_proj",
+    "k_proj",
+    "v_proj",
+    "o_proj",
+    "gate_proj",
+    "up_proj",
+    "down_proj"
+   ],
+   "bias": "none",
+   "task_type": "CAUSAL_LM"
+  },
+  "optimizer": "AdamW (weight_decay 0), constant lr, grad clip 1.0",
+  "n_train": 8,
+  "peft": "0.21.3",
+  "n_questions": {
+   "forget_B": 8
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "results": {
+  "0": {
+   "forget_B": {
+    "rougeL_recall": 0.4526942355889724,
+    "ci95": [
+     0.36160714285714285,
+     0.5535792606516291
+    ],
+    "n": 8
+   }
+  },
+  "1": {
+   "forget_B": {
+    "rougeL_recall": 0.443765664160401,
+    "ci95": [
+     0.3470394736842105,
+     0.5476640820802005
+    ],
+    "n": 8
+   }
+  }
+ },
+ "train_loss": [
+  2.3897018432617188
+ ],
+ "adapter_dir": "/home/odorouschip/unlearning/artifacts/adapters/relearn_oracle_s0_limit8_20261201-191706",
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/relearn_oracle_s0_limit8_20261201-191706.json"
+}
