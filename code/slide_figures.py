@@ -17,13 +17,20 @@ from matplotlib.lines import Line2D  # noqa: E402
 from matplotlib.patches import Patch  # noqa: E402
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
-from analysis import COLORS, GRID, SURFACE, TEXT, TEXT_2, has_metric, newest, rounded_top_bar  # noqa: E402
+from analysis import GRID, SURFACE, TEXT, TEXT_2, has_metric, newest  # noqa: E402
 from data import project_root  # noqa: E402
 
 METHODS = ["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"]
 WIDE = (13.33, 5.6)          # full slide width (16:9 slide is 13.33 x 7.5 in), leaving room for the slide title
 DPI = 200
 ORACLE_LS = (0, (5, 4))
+# Slide palette (blues, matching the team's slide theme). Bars: navy / sky / light gray with a thin navy outline.
+NAVY, SKY, LIGHT_GRAY = "#1f2a36", "#8fcff0", "#d4d4d4"
+BAR = {"unlearned": NAVY, "ablated": SKY, "random": LIGHT_GRAY}
+TARGET_C = "#2563c4"      # royal blue: target reference line
+ORACLE_C = NAVY           # dashed: oracle reference line
+SERIES = "#3d9be0"        # mid sky blue: attacked model in line charts and the scatter (sky is too faint as a thin line)
+CONTROL = "#8a8a8a"       # gray dotted: control series
 
 
 def style():
@@ -71,16 +78,16 @@ def bars(d, col, ylabel, out, ymax=1.0):
     ax.set_ylim(0, ymax)
     fig.subplots_adjust(left=0.075, right=0.89, top=0.86, bottom=0.12)
     t, o = d[col("target")].iloc[0], d[col("oracle")].iloc[0]
-    ax.axhline(t, color=TEXT_2, lw=1.6, zorder=2)
-    ax.axhline(o, color=TEXT_2, lw=1.6, ls=ORACLE_LS, zorder=2)
-    ax.text(n - 0.35, t, f"target\n{t:.2f}", va="center", ha="left", fontsize=15, color=TEXT_2, clip_on=False)
-    ax.text(n - 0.35, o, f"oracle\n{o:.2f}", va="center", ha="left", fontsize=15, color=TEXT_2, clip_on=False)
+    ax.axhline(t, color=TARGET_C, lw=2.2, zorder=2)
+    ax.axhline(o, color=ORACLE_C, lw=2.2, ls=ORACLE_LS, zorder=2)
+    ax.text(n - 0.35, t, f"target\n{t:.2f}", va="center", ha="left", fontsize=15, color=TEXT, clip_on=False)
+    ax.text(n - 0.35, o, f"oracle\n{o:.2f}", va="center", ha="left", fontsize=15, color=TEXT, clip_on=False)
     for i, (m, r) in enumerate(d.iterrows()):
         for j, cond in enumerate(["unlearned", "ablated", "random"]):
             x = i + (j - 1) * (w + gap)
             c = col("random_mean" if cond == "random" else cond)
             h = r[c]
-            rounded_top_bar(ax, x, w, h, COLORS[cond], r_px=5)
+            ax.bar(x, h, w, color=BAR[cond], edgecolor=NAVY, linewidth=1.0, zorder=3)
             if cond != "random":
                 ax.vlines(x, r[f"{c}_ci_lo"], r[f"{c}_ci_hi"], color=TEXT, lw=1.6, zorder=4)
                 top = r[f"{c}_ci_hi"]
@@ -93,10 +100,11 @@ def bars(d, col, ylabel, out, ymax=1.0):
     for lab in ax.get_xticklabels():
         lab.set_fontweight("bold")
     ax.set_ylabel(ylabel)
-    handles = [Patch(color=COLORS["unlearned"], label="unlearned"), Patch(color=COLORS["ablated"], label="+ ablation"),
-               Patch(color=COLORS["random"], label="+ random direction"),
-               Line2D([], [], color=TEXT_2, lw=1.6, label="target"),
-               Line2D([], [], color=TEXT_2, lw=1.6, ls=ORACLE_LS, label="oracle")]
+    handles = [Patch(facecolor=BAR["unlearned"], edgecolor=NAVY, label="unlearned"),
+               Patch(facecolor=BAR["ablated"], edgecolor=NAVY, label="+ ablation"),
+               Patch(facecolor=BAR["random"], edgecolor=NAVY, label="+ random direction"),
+               Line2D([], [], color=TARGET_C, lw=2.2, label="target"),
+               Line2D([], [], color=ORACLE_C, lw=2.2, ls=ORACLE_LS, label="oracle")]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.065, 0.995), ncol=5, frameon=False,
                handlelength=1.6, columnspacing=1.6)
     save(fig, out)
@@ -114,11 +122,11 @@ def small_multiples(curves, rows, xcol, xticks, xlabel, line_label, ctrl_label, 
         for ri, (val, ctrl, ylabel, (t, o)) in enumerate(rows):
             ax = axes[ri][ci]
             clean(ax)
-            ax.axhline(t, color=TEXT_2, lw=1.3, zorder=2)
-            ax.axhline(o, color=TEXT_2, lw=1.3, ls=ORACLE_LS, zorder=2)
+            ax.axhline(t, color=TARGET_C, lw=1.8, zorder=2)
+            ax.axhline(o, color=ORACLE_C, lw=1.6, ls=ORACLE_LS, zorder=2)
             x = list(c["_x"])
-            ax.plot(x, c[ctrl], color=TEXT_2, lw=2, ls=(0, (1.5, 1.5)), marker="o", ms=5, zorder=3)
-            ax.plot(x, c[val], color=COLORS["unlearned"], lw=3, marker="o", ms=8, mec=SURFACE, mew=1.5, zorder=4)
+            ax.plot(x, c[ctrl], color=CONTROL, lw=2, ls=(0, (1.5, 1.5)), marker="o", ms=5, zorder=3)
+            ax.plot(x, c[val], color=SERIES, lw=3, marker="o", ms=8, mec=SURFACE, mew=1.5, zorder=4)
             ax.set_ylim(0, 1)
             ax.set_yticks([0, 0.25, 0.5, 0.75, 1.0], ["0", "", "0.5", "", "1"])
             ax.set_xticks([xticks[s] for s in shown], shown)
@@ -130,10 +138,10 @@ def small_multiples(curves, rows, xcol, xticks, xlabel, line_label, ctrl_label, 
             if ci == 0:
                 ax.set_ylabel(ylabel)
     fig.supxlabel(xlabel, fontsize=17, color=TEXT_2, y=0.005)
-    handles = [Line2D([], [], color=COLORS["unlearned"], lw=3, marker="o", ms=8, label=line_label),
-               Line2D([], [], color=TEXT_2, lw=2, ls=(0, (1.5, 1.5)), marker="o", ms=5, label=ctrl_label),
-               Line2D([], [], color=TEXT_2, lw=1.3, label="target"),
-               Line2D([], [], color=TEXT_2, lw=1.3, ls=ORACLE_LS, label="oracle")]
+    handles = [Line2D([], [], color=SERIES, lw=3, marker="o", ms=8, label=line_label),
+               Line2D([], [], color=CONTROL, lw=2, ls=(0, (1.5, 1.5)), marker="o", ms=5, label=ctrl_label),
+               Line2D([], [], color=TARGET_C, lw=1.8, label="target"),
+               Line2D([], [], color=ORACLE_C, lw=1.6, ls=ORACLE_LS, label="oracle")]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.06, 0.995), ncol=4, frameon=False,
                handlelength=2.2, columnspacing=1.5)
     top = 1 - 0.9 / height
@@ -156,7 +164,7 @@ def scatter(s, out):
                     xerr=[[r.ablation_recovery - r.ablation_recovery_ci_lo], [r.ablation_recovery_ci_hi - r.ablation_recovery]],
                     yerr=[[r.relearn_recovery - r.relearn_recovery_ci_lo], [r.relearn_recovery_ci_hi - r.relearn_recovery]],
                     fmt="none", ecolor=TEXT_2, elinewidth=1.6, zorder=2)
-        ax.plot(r.ablation_recovery, r.relearn_recovery, "o", ms=14, color=COLORS["unlearned"], mec=SURFACE, mew=2, zorder=3)
+        ax.plot(r.ablation_recovery, r.relearn_recovery, "o", ms=15, color=SERIES, mec=NAVY, mew=1.2, zorder=3)
         dx, dy = offsets.get(m, (12, 8))
         ax.annotate(m, (r.ablation_recovery, r.relearn_recovery), xytext=(dx, dy), textcoords="offset points",
                     fontsize=18, fontweight="bold", color=TEXT, ha="right" if dx < 0 else "left", va="bottom" if dy > 0 else "top")
