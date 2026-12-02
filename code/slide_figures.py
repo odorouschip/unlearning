@@ -197,9 +197,12 @@ def main():
     rq2 = pd.read_csv(res / "rq2_summary.csv")
     first = rq2.sort_values("k").groupby("method").first().reset_index()
     k0 = first.assign(k=0, forget_ablated=first.forget_unlearned, forget_random=first.forget_unlearned,
+                      truth_ablated=first.truth_unlearned, truth_random=first.truth_unlearned,
                       retain_ablated=first.retain_unlearned, retain_random=first.retain_unlearned)
     rq2 = pd.concat([k0, rq2])
     t_f, o_f = r1.target.iloc[0], r1.oracle.iloc[0]
+    pr = load(res / "rq1_prob_summary.csv", METHODS)
+    t_t, o_t = pr.truth_preferred_target.iloc[0], pr.truth_preferred_oracle.iloc[0]
     _, bl = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall")
                    and has_metric(d["results"], "oracle", "rougeL_recall"))
     if not bl:
@@ -213,6 +216,12 @@ def main():
                           ("retain_ablated", "retain_random", "utility (retain)", (retain_target, retain_oracle))],
                     "kx", xt, "directions ablated (k)", "ablate top-k forget directions", "ablate k random directions",
                     out / "rq2_k_sweep.png", height=6.4)
+    # full version: all three rows of the report figure
+    small_multiples(rq2, [("forget_ablated", "forget_random", "forget ROUGE", (t_f, o_f)),
+                          ("truth_ablated", "truth_random", "truth preferred", (t_t, o_t)),
+                          ("retain_ablated", "retain_random", "utility", (retain_target, retain_oracle))],
+                    "kx", xt, "directions ablated (k)", "ablate top-k forget directions", "ablate k random directions",
+                    out / "rq2_k_sweep_full.png", height=8.0)
 
     # RQ3: relearning curves (forget ROUGE only) and the correlation scatter
     curves = pd.read_csv(res / f"rq3_curves_s{args.seed}.csv")
@@ -222,6 +231,12 @@ def main():
                     "sx", {str(s): s for s in steps}, "LoRA fine-tuning steps on split A (other authors)",
                     "unlearned model, relearned", "oracle, relearned (control)", out / "rq3_relearn_curves.png", height=4.6,
                     shown=[str(s) for s in steps if s in (0, 50, 100)])
+    # full version: forget ROUGE and truth preferred, as in the report figure
+    small_multiples(curves, [("rouge", "rouge_oracle_relearned", "forget ROUGE", (t_f, o_f)),
+                             ("truth", "truth_oracle_relearned", "truth preferred", (t_t, o_t))],
+                    "sx", {str(s): s for s in steps}, "LoRA fine-tuning steps on split A (other authors)",
+                    "unlearned model, relearned", "oracle, relearned (control)", out / "rq3_relearn_curves_full.png",
+                    height=6.6, shown=[str(s) for s in steps if s in (0, 25, 50, 100)])
     scatter(load(res / f"rq3_summary_s{args.seed}.csv", METHODS), out / "rq3_scatter.png")
 
 
