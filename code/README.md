@@ -41,7 +41,7 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `test_hooks.py` | Checks the hooks (direction removed everywhere; equal to weight orthogonalization) |
 | `extract_directions.py` | Per-layer difference-of-means directions (variant U or W) from split A |
 | `ablation_attack.py` | Layer selection on A_dev, then ablation vs. random-direction control on split B |
-| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions; `rq3`: relearning curves, Spearman vs. ablation) |
+| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions; `rq3`: relearning curves, Spearman vs. ablation; `rq3-seeds`: mean ± sd and Spearman over relearning seeds) |
 | `run_rq1.sh` | RQ1 for one variant: directions, ablation attack (ROUGE), likelihood metrics at the same layer |
 | `run_rq2.sh` | RQ2 k sweep for several methods |
 | `relearning_attack.py` | RQ3 relearning attack: LoRA fine-tune on split A, evaluate split B at several step budgets |
@@ -97,6 +97,9 @@ at 0/10/25/50/100 steps; the relearned oracle is the control; ~5 min per model w
 python code/relearning_attack.py --method NPO --limit 16 --steps 2 5     # smoke test
 bash code/run_rq3.sh 0 > logs/rq3_s0.log 2>&1                           # seed 0: oracle + all 6 methods
 python code/analysis.py rq3 --seed 0 --step 50   # results/rq3_*_s0.csv, figures/rq3_relearn_curves_s0.png, rq3_scatter_s0.png
+bash code/run_rq3.sh 1 > logs/rq3_s1.log 2>&1; bash code/run_rq3.sh 2 > logs/rq3_s2.log 2>&1   # 2 more seeds
+python code/analysis.py rq3 --seed 1; python code/analysis.py rq3 --seed 2
+python code/analysis.py rq3-seeds --seeds 0 1 2   # results/rq3_seeds012_curves.csv, rq3_seeds012_spearman.csv
 ```
 (`analysis.py rq3` needs the RQ1 variant U runs for the ablation side of the correlation.)
 

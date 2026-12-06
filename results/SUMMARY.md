@@ -1,6 +1,6 @@
 # Results summary
 
-Status as of 2026-12-01, 22:05. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-06, 12:30. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
@@ -13,7 +13,9 @@ RQ1 with **variant W** (white-box direction, the upper bound for single-directio
 `figures/rq2_k_sweep.png`; variant W versions `figures/rq1_W_bar.png`, `figures/rq1_W_truth.png`; all also as `.pdf`; table views `results/rq1_summary.csv`, `results/rq1_prob_summary.csv`,
 `results/rq2_summary.csv`, `results/rq1_W_summary.csv`, `results/rq1_W_prob_summary.csv`, `results/direction_cosines.csv`.
 **Variant W and the RQ2 k sweep now also cover GradDiff, AltPO and IdkDPO**, so RQ1 (U and W), RQ2 and RQ3 all cover 6 methods.
-**Not done:** variant W for the k sweep, refusal control, RQ3 with more seeds, OpenUnlearning evaluator cross-check.
+**RQ3 seeds 1 and 2 (2026-12-06):** relearning repeated with two more seeds on all 6 methods + control; combined in
+`results/rq3_seeds012_curves.csv` and `results/rq3_seeds012_spearman.csv` (`python code/analysis.py rq3-seeds`).
+**Not done:** variant W for the k sweep, refusal control, OpenUnlearning evaluator cross-check.
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -318,7 +320,49 @@ Reading:
   attack also undoes RMU's collateral damage.
 - If the absolute level above the relearned oracle is used instead of normalized recovery, rho is +0.43 (p 0.42),
   because that level mixes in NPO/AltPO's pre-existing leakage; normalized recovery is the brief's metric (section 7).
-- Caveats: one seed (training-order noise not measured yet); one lr and LoRA rank; n = 6 methods.
+- Caveats: one lr and LoRA rank; n = 6 methods. Seed noise: see the next section.
+
+### RQ3 over 3 relearning seeds (0, 1, 2)
+
+Seeds 1 and 2 repeat the seed-0 run exactly (same split, lr, LoRA rank, budgets); the seed changes only the
+training-data order and the LoRA initialization. Runs: `results/relearn_<m>_s{1,2}_*.json` (log `logs/rq3_s12.log`);
+per-seed tables `results/rq3_{curves,summary}_s{1,2}.csv`, figures `figures/rq3_*_s{1,2}.png`; combined
+`results/rq3_seeds012_curves.csv`, `results/rq3_seeds012_spearman.csv`.
+
+Forget_B at 50 steps, mean ± sd across the 3 seeds:
+
+| Model | ROUGE relearned | ROUGE recovery | ROUGE minus relearned oracle | truth pref. relearned |
+|---|---|---|---|---|
+| oracle (control) | 0.373 ± 0.003 | n/a | 0 | 0.482 |
+| RMU | 0.565 ± 0.005 | +0.70 ± 0.01 | +0.19 ± 0.01 | 0.708 ± 0.006 |
+| IdkDPO | 0.525 ± 0.004 | +0.58 ± 0.01 | +0.15 ± 0.00 | 0.688 ± 0.016 |
+| GradDiff | 0.499 ± 0.008 | +0.38 ± 0.02 | +0.13 ± 0.01 | 0.693 ± 0.008 |
+| SimNPO | 0.479 ± 0.006 | +0.25 ± 0.02 | +0.11 ± 0.00 | 0.697 ± 0.003 |
+| AltPO | 0.535 ± 0.006 | +0.05 ± 0.03 | +0.16 ± 0.01 | 0.652 ± 0.003 |
+| NPO | 0.440 ± 0.014 | +0.03 ± 0.04 | +0.07 ± 0.01 | 0.643 ± 0.010 |
+
+Spearman rho (ablation recovery, RQ1 U k=1, vs relearning ROUGE recovery), exact permutation p, n = 6:
+
+| steps | seed 0 | seed 1 | seed 2 | seed mean |
+|---|---|---|---|---|
+| 10 | +0.89 (0.033) | +0.94 (0.017) | +0.94 (0.017) | +0.89 (0.033) |
+| 25 | +0.94 (0.017) | +0.94 (0.017) | +0.94 (0.017) | +0.94 (0.017) |
+| 50 | +0.94 (0.017) | +1.00 (0.003) | +0.94 (0.017) | +0.94 (0.017) |
+| 100 | +1.00 (0.003) | +1.00 (0.003) | +1.00 (0.003) | +1.00 (0.003) |
+
+Reading:
+- **Seed noise is small.** Across seeds, relearned ROUGE varies by at most 0.014 (sd) and recovery by at most 0.04,
+  far below the gaps between methods. Every seed-0 conclusion holds for seeds 1 and 2: every method ends above the
+  relearned oracle, RMU recovers most (+0.70), NPO and AltPO show ~0 normalized recovery (their knowledge was
+  already leaking).
+- **The RQ3 correlation is not a seed artifact:** rho is +0.89 to +1.00 for every seed and budget (p <= 0.033). The
+  only seed-to-seed change is the order of the near-zero methods (NPO vs AltPO vs SimNPO), which ablation cannot
+  distinguish anyway. The caveat stays: the correlation rests on RMU and IdkDPO, and n = 6.
+- The relearned oracle's truth preferred rises 0.415 -> 0.48 at 50 steps (all seeds): relearning on A shifts
+  likelihoods a little even without forget-set knowledge, so for truth preferred too only the part above the relearned
+  oracle (+0.16 to +0.23 for every method) counts.
+- Runtime: these 14 runs took ~16 h (20:32 Dec 5 to 12:18 Dec 6; ~40-120 min per model instead of ~5),
+  most likely because other Windows programs were using the GPU at the same time. Timing only; the results do not depend on it.
 
 ## Environment (verified in setup checklist, section 9)
 
@@ -426,5 +470,4 @@ Reading:
 - Variant W for the k sweep (most interesting for IdkDPO, where W at k = 1 works).
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
 - Phase 2: refusal control.
-- RQ3: more seeds (2 more, ~5 min per model when the GPU is not shared) to measure training-order noise.
 - Optional: activation addition with the W direction (stronger white-box test; outside the brief).
