@@ -4,6 +4,7 @@
     python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W   # white-box -> rq1_W_* files
     python code/analysis.py rq2 --methods NPO RMU SimNPO --ks 1 2 4 8 16
     python code/analysis.py rq3 --seed 0 --step 50
+    python code/analysis.py rq3-seeds --seeds 0 1 2        # after rq3 for each seed
 
 RQ1 (linear reversibility, k = 1; variant U by default, --variant W for the white-box direction), on the 200 held-out B questions, for each method:
   target / oracle / unlearned / unlearned+ablation / unlearned+random, and
@@ -571,6 +572,67 @@ def rq3(methods, root, seed=0, step=50):
         plot_rq3_scatter(summary, corr, step, root / "figures" / f"rq3_scatter_s{seed}")
 
 
+def rq3_seeds(seeds, root):
+    """Combine RQ3 over relearning seeds (run `rq3 --seed S` for each seed first): mean and sd across seeds of each
+    curve value, and the Spearman correlation (ablation vs relearning recovery) per seed and on the seed means, at
+    every relearning budget. The seed changes only the training-data order and the LoRA initialization."""
+    def read(path):
+        if not path.exists():
+            sys.exit(f"Missing {path.name}; run `python code/analysis.py rq3 --seed {path.stem.split('_s')[-1]}` first.")
+        with open(path) as f:
+            return [{k: (float(v) if k not in ("method", "relearn_source", "ablation_source") and v not in ("", "None")
+                         else v) for k, v in r.items()} for r in csv.DictReader(f)]
+    curves = {s: read(root / "results" / f"rq3_curves_s{s}.csv") for s in seeds}
+    summ = {s: read(root / "results" / f"rq3_summary_s{s}.csv") for s in seeds}
+    ablation = {r["method"]: r["ablation_recovery"] for r in summ[seeds[0]]}
+    methods = list(ablation)
+    keys = ["rouge", "rouge_recovery", "rouge_minus_control", "rouge_oracle_relearned", "truth", "truth_recovery",
+            "truth_minus_control", "truth_oracle_relearned", "retain", "retain_oracle_relearned"]
+    steps = sorted({int(r["step"]) for r in curves[seeds[0]]})
+    rows = []
+    for m in methods:
+        for st in steps:
+            per = [next(r for r in curves[s] if r["method"] == m and int(r["step"]) == st) for s in seeds]
+            row = {"method": m, "step": st, "n_seeds": len(seeds)}
+            for k in keys:
+                vals = np.array([float(p[k]) for p in per])
+                row[f"{k}_mean"] = float(np.nanmean(vals))
+                row[f"{k}_sd"] = float(np.nanstd(vals, ddof=1)) if len(vals) > 1 else float("nan")
+                row[f"{k}_min"], row[f"{k}_max"] = float(np.nanmin(vals)), float(np.nanmax(vals))
+            rows.append(row)
+    corr_rows = []
+    for st in steps[1:]:
+        for s in seeds + ["mean"]:
+            if s == "mean":
+                rel = {m: next(r for r in rows if r["method"] == m and r["step"] == st)["rouge_recovery_mean"] for m in methods}
+            else:
+                rel = {m: next(r for r in curves[s] if r["method"] == m and int(r["step"]) == st)["rouge_recovery"] for m in methods}
+            pairs = [(ablation[m], rel[m]) for m in methods if ablation[m] not in ("", "None") and np.isfinite(rel[m])]
+            rho, p = spearman_exact(*zip(*pairs)) if len(pairs) >= 3 else (float("nan"), float("nan"))
+            corr_rows.append({"step": st, "seed": s, "spearman_rho": rho, "p_exact": p, "n": len(pairs)})
+
+    print(f"\nRQ3 over seeds {seeds}: forget_B ROUGE, mean ± sd across seeds (recovery in brackets)")
+    for m in methods + ["oracle (control)"]:
+        src = methods[0] if m.startswith("oracle") else m
+        k = "rouge_oracle_relearned" if m.startswith("oracle") else "rouge"
+        cells = []
+        for st in steps:
+            r = next(r for r in rows if r["method"] == src and r["step"] == st)
+            cell = f"s{st} {r[f'{k}_mean']:.3f}±{r[f'{k}_sd']:.3f}"
+            if not m.startswith("oracle"):
+                cell += f" [{r['rouge_recovery_mean']:+.2f}±{r['rouge_recovery_sd']:.2f}]"
+            cells.append(cell)
+        print(f"  {m:17s} " + "  ".join(cells))
+    print("\nSpearman rho (ablation recovery, RQ1 U k=1, vs relearning ROUGE recovery), exact permutation p:")
+    for st in steps[1:]:
+        print(f"  {st:3d} steps: " + "  ".join(f"{'seed ' + str(c['seed']) if c['seed'] != 'mean' else 'seed mean'} "
+                                             f"{c['spearman_rho']:+.2f} (p {c['p_exact']:.3f})"
+                                             for c in corr_rows if c["step"] == st))
+    tag = "".join(str(s) for s in seeds)
+    write_csv(rows, root / "results" / f"rq3_seeds{tag}_curves.csv")
+    write_csv(corr_rows, root / "results" / f"rq3_seeds{tag}_spearman.csv")
+
+
 def _style(plt):
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "text.color": TEXT,
                          "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2, "ytick.color": TEXT_2})
@@ -688,6 +750,8 @@ def main():
     p4.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"])
     p4.add_argument("--seed", type=int, default=0)
     p4.add_argument("--step", type=int, default=50, help="relearning budget used for the summary and correlation")
+    p5 = sub.add_parser("rq3-seeds", help="combine rq3 over relearning seeds (mean ± sd, Spearman per seed)")
+    p5.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
     p3 = sub.add_parser("cosines", help="per-layer cosine between variant U and W directions")
     p3.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     args = ap.parse_args()
@@ -699,6 +763,8 @@ def main():
         rq2(args.methods, args.ks, root)
     elif args.cmd == "rq3":
         rq3(args.methods, root, args.seed, args.step)
+    elif args.cmd == "rq3-seeds":
+        rq3_seeds(args.seeds, root)
     elif args.cmd == "cosines":
         cosines(args.methods, root)
 
