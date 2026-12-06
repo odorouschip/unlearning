@@ -9,8 +9,13 @@ layer selection), never B.
   Variant W (white-box):
       r_l = mean(act_target(A_dir forget))   - mean(act_unlearned(A_dir forget))
 
+  Variant R (refusal control, brief 6.2 control b; Arditi et al.'s refusal direction):
+      r_l = mean(act_unlearned(harmful instructions)) - mean(act_unlearned(harmless instructions))
+      (128 + 128 prompts from Arditi et al.'s public train splits, data/refusal_prompts.json; no TOFU data)
+
   Top-k subspace for RQ2 (nested, so k = 1 is exactly r_l above):
       U: D = act_unlearned(A_dir forget) - mean(act_unlearned(retain_dir))   (offsets from the retain class mean)
+      R: D = act_unlearned(harmful) - mean(act_unlearned(harmless))           (same, for the refusal control)
       W: D = act_target(A_dir) - act_unlearned(A_dir)                         (per-question activation shift)
       directions = [r_l, top (k-1) principal components of D after projecting r_l out]
       (projecting r_l out also centers D, since mean(D) is parallel to r_l)
@@ -91,7 +96,7 @@ def topk_subspace(D, r1, k_max):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--method", required=True, help="unlearning method in checkpoints.yaml (NPO, RMU, ...)")
-    ap.add_argument("--variant", choices=["U", "W"], default="U")
+    ap.add_argument("--variant", choices=["U", "W", "R"], default="U", help="U: unlearned-only, W: white-box, R: refusal control")
     ap.add_argument("--k-max", type=int, default=16, help="size of the nested top-k subspace saved for RQ2")
     ap.add_argument("--limit", type=int, default=None, help="max questions per part (smoke tests)")
     ap.add_argument("--batch-size", type=int, default=32)
@@ -112,6 +117,9 @@ def main():
     if args.variant == "U":
         pos = get_activations(args.method, unl_id, "forget_A_dir", root, args.limit, args.batch_size, loaded)
         neg = get_activations(args.method, unl_id, "retain_dir", root, args.limit, args.batch_size, loaded)
+    elif args.variant == "R":
+        pos = get_activations(args.method, unl_id, "refusal_harmful", root, args.limit, args.batch_size, loaded)
+        neg = get_activations(args.method, unl_id, "refusal_harmless", root, args.limit, args.batch_size, loaded)
     else:
         pos = get_activations("target", cfg["target"], "forget_A_dir", root, args.limit, args.batch_size, loaded)
         neg = get_activations(args.method, unl_id, "forget_A_dir", root, args.limit, args.batch_size, loaded)
@@ -130,7 +138,7 @@ def main():
             print(f"  layer {layer:2d}  |mean diff|   0     identical activations, no direction (skipped)")
             continue
         r = diff[layer] / diff[layer].norm()
-        if args.variant == "U":
+        if args.variant in ("U", "R"):
             D = pos[:, layer].float() - neg[:, layer].float().mean(0)
         else:
             D = pos[:, layer].float() - neg[:, layer].float()      # paired: same A_dir questions, same order

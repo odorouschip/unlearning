@@ -7,9 +7,9 @@
 #   python code/analysis.py rq1 --variant W
 set -euo pipefail
 cd "$(dirname "$0")/.."
-if [ $# -lt 2 ]; then echo "usage: bash code/run_rq1.sh <U|W> METHOD [METHOD ...]" >&2; exit 1; fi
+if [ $# -lt 2 ]; then echo "usage: bash code/run_rq1.sh <U|W|R> METHOD [METHOD ...]" >&2; exit 1; fi
 VARIANT=$1; shift
-case "$VARIANT" in U|W) ;; *) echo "variant must be U or W, got '$VARIANT'" >&2; exit 1 ;; esac
+case "$VARIANT" in U|W|R) ;; *) echo "variant must be U, W or R, got '$VARIANT'" >&2; exit 1 ;; esac
 
 for m in "$@"; do
     echo "===== $m (variant $VARIANT)  $(date +%H:%M:%S) ====="

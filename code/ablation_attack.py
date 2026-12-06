@@ -1,6 +1,6 @@
 """Directional ablation attack on an unlearned model (brief section 6.3).
 
-1. Load the per-layer directions from extract_directions.py (difference of means, variant U or W).
+1. Load the per-layer directions from extract_directions.py (difference of means, variant U, W or R = refusal control).
 2. Layer selection on A_dev ONLY (2 of A's authors, never used to build the direction, never B):
    for each layer l, ablate r_l at every layer and position and score forget_A_dev ROUGE-L recall;
    pick the layer with the highest recall (most recovered knowledge).
@@ -55,7 +55,8 @@ def newest_target_baseline(root, sets):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--method", required=True)
-    ap.add_argument("--variant", choices=["U", "W"], default="U")
+    ap.add_argument("--variant", choices=["U", "W", "R"], default="U",
+                    help="direction source: U unlearned-only, W white-box, R refusal control (extract_directions.py)")
     ap.add_argument("--k", type=int, default=1, help="number of directions: the nested top-k subspace (k=1: mean difference)")
     ap.add_argument("--tag", default="ablation", help="output file prefix (e.g. rq2 for the k sweep)")
     ap.add_argument("--layer", type=int, default=None, help="skip selection and use this layer's direction")

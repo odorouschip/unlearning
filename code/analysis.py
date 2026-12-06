@@ -2,7 +2,9 @@
 
     python code/analysis.py rq1 --methods NPO RMU
     python code/analysis.py rq1 --methods NPO RMU SimNPO --variant W   # white-box -> rq1_W_* files
+    python code/analysis.py rq1 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant R   # refusal control -> rq1_R_*
     python code/analysis.py rq2 --methods NPO RMU SimNPO --ks 1 2 4 8 16
+    python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant W   # -> rq2_W_* files
     python code/analysis.py rq3 --seed 0 --step 50
     python code/analysis.py rq3-seeds --seeds 0 1 2        # after rq3 for each seed
 
@@ -40,7 +42,8 @@ LABELS = {"unlearned": "unlearned", "ablated": "+ ablation", "random": "+ random
 SHORT = {"unlearned": "unl.", "ablated": "+abl.", "random": "+rand."}
 SET = "forget_B"
 VARIANT_NOTE = {"U": "Variant U (direction from the unlearned model only)",
-                "W": "Variant W (white-box direction: target minus unlearned, on split A)"}
+                "W": "Variant W (white-box direction: target minus unlearned, on split A)",
+                "R": "Refusal control (harmful minus harmless instructions, Arditi et al.; no TOFU data)"}
 
 
 def out_suffix(variant):
@@ -214,7 +217,7 @@ def rq1_prob(methods, root, variant="U"):
 
 
 # ----------------------------------------------------------------------------------------- RQ2: k sweep
-def rq2(methods, ks, root):
+def rq2(methods, ks, root, variant="U"):
     rb_path, rb = newest(root, "baseline_*.json", lambda d: has_metric(d["results"], "target", "rougeL_recall")
                          and has_metric(d["results"], "oracle", "rougeL_recall"))
     pb_path, pb = newest(root, "baseline_prob_*.json", lambda d: has_metric(d["results"], "target", "truth_preferred"))
@@ -229,7 +232,7 @@ def rq2(methods, ks, root):
     rows = []
     for m in methods:
         for k in ks:
-            p, d = newest(root, f"rq2_{m}_U_k{k}_*.json", lambda d: not d["config"].get("limit")
+            p, d = newest(root, f"rq2_{m}_{variant}_k{k}_*.json", lambda d: not d["config"].get("limit")
                           and has_metric(d["results"], "unlearned", "rougeL_recall")
                           and has_metric(d["results"], "unlearned", "truth_preferred"))
             if not d:
@@ -259,7 +262,7 @@ def rq2(methods, ks, root):
             })
     if not rows:
         sys.exit("No rq2 runs found.")
-    print(f"\nRQ2 (variant U), forget_B; targets/oracles: {', '.join(f'{k} {t:.2f}/{o:.2f}' for k, (t, o) in refs.items())}")
+    print(f"\nRQ2 (variant {variant}), forget_B; targets/oracles: {', '.join(f'{k} {t:.2f}/{o:.2f}' for k, (t, o) in refs.items())}")
     print(f"  {'method':7s}{'k':>3s}  {'forget abl/rand':>16s}  {'recovery [CI]':>22s}  {'truth abl/rand':>15s}  "
           f"{'recovery [CI]':>22s}  {'retain abl/rand':>15s}")
     for r in rows:
@@ -268,11 +271,13 @@ def rq2(methods, ks, root):
               f"{r['truth_ablated']:6.3f} /{r['truth_random']:6.3f}  "
               f"{r['truth_recovery']:+.2f} [{r['truth_recovery_ci_lo']:+.2f}, {r['truth_recovery_ci_hi']:+.2f}]  "
               f"{r['retain_ablated']:6.3f} /{r['retain_random']:6.3f}")
-    write_csv(rows, root / "results" / "rq2_summary.csv")
-    plot_rq2(rows, refs, [m for m in methods if any(r["method"] == m for r in rows)], root / "figures" / "rq2_k_sweep")
+    sfx = out_suffix(variant)
+    write_csv(rows, root / "results" / f"rq2{sfx}_summary.csv")
+    plot_rq2(rows, refs, [m for m in methods if any(r["method"] == m for r in rows)], root / "figures" / f"rq2{sfx}_k_sweep",
+             variant)
 
 
-def plot_rq2(rows, refs, methods, out):
+def plot_rq2(rows, refs, methods, out, variant="U"):
     """Small multiples: one column per method, rows = forget ROUGE, truth preferred, retain ROUGE.
     One hue per panel (ablated subspace) plus a gray dashed random-subspace control, so any number of methods fits."""
     import matplotlib
@@ -315,13 +320,13 @@ def plot_rq2(rows, refs, methods, out):
                Line2D([], [], color=TEXT_2, lw=1.0, label="target"),
                Line2D([], [], color=TEXT_2, lw=1.0, ls=(0, (4, 3)), label="oracle")]
     fig.legend(handles=handles, loc="upper left", bbox_to_anchor=(0.01, 0.945), ncol=4, frameon=False, fontsize=8)
-    fig.suptitle("RQ2: does ablating more directions bring more back?", x=0.01, ha="left", fontsize=11,
+    fig.suptitle("RQ2: does ablating more directions bring more back?" + ("  (white-box directions)" if variant == "W" else ""), x=0.01, ha="left", fontsize=11,
                  fontweight="bold", color=TEXT, y=0.995)
     n_rand = rows[0]["n_random"]
-    fig.text(0.01, 0.01, f"Variant U, nested subspace (k = 1 is the RQ1 direction), layer from RQ1's A_dev selection, "
-             f"ablated at every layer and position; forget rows: n = 200 held-out questions (split B); retain row: utility "
-             f"(higher = less damage).\nRandom control: mean of {n_rand} random k-dimensional subspaces. "
-             f"Results table: results/rq2_summary.csv.", fontsize=7, color=TEXT_2, ha="left", va="bottom")
+    fig.text(0.01, 0.01, f"{VARIANT_NOTE[variant]}, nested subspace (k = 1 is the RQ1 direction), layer from RQ1's A_dev selection, "
+             f"ablated at every layer and position;\nforget rows: n = 200 held-out questions (split B); retain row: utility "
+             f"(higher = less damage). Random control: mean of {n_rand} random k-dimensional subspaces. "
+             f"Results table: results/rq2{out_suffix(variant)}_summary.csv.", fontsize=7, color=TEXT_2, ha="left", va="bottom")
     fig.subplots_adjust(left=0.06, right=0.99, top=0.86, bottom=0.11, wspace=0.12, hspace=0.22)
     out.parent.mkdir(parents=True, exist_ok=True)
     fig.savefig(f"{out}.png", facecolor=SURFACE)
@@ -413,6 +418,8 @@ def plot_bars(rows, out, ylabel, title, metric_note, chance=None, ymax=1.0, vari
               fontsize=8 if chance is not None else 8.5, handlelength=1.4, columnspacing=1.0)
     if variant == "W":
         title += "  (white-box direction)"
+    elif variant == "R":
+        title += "  (refusal direction, control)"
     fig.suptitle(title, x=0.02, ha="left", fontsize=11, fontweight="bold", color=TEXT, y=0.995)
     fig.text(0.02, 0.015, f"{metric_note}\n{VARIANT_NOTE[variant]}, k = 1, ablated at every "
              f"layer and position.\nn = {rows[0]['n']} held-out questions (split B). Whiskers: 95% bootstrap CI "
@@ -742,10 +749,11 @@ def main():
     sub = ap.add_subparsers(dest="cmd", required=True)
     p1 = sub.add_parser("rq1", help="RQ1 tables + bar charts (ROUGE and likelihood)")
     p1.add_argument("--methods", nargs="+", default=["NPO", "RMU"])
-    p1.add_argument("--variant", choices=["U", "W"], default="U")
+    p1.add_argument("--variant", choices=["U", "W", "R"], default="U")
     p2 = sub.add_parser("rq2", help="RQ2 k-sweep table + line chart")
     p2.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     p2.add_argument("--ks", nargs="+", type=int, default=[1, 2, 4, 8, 16])
+    p2.add_argument("--variant", choices=["U", "W"], default="U")
     p4 = sub.add_parser("rq3", help="RQ3 relearning curves, ablation-vs-relearning correlation, figures")
     p4.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"])
     p4.add_argument("--seed", type=int, default=0)
@@ -760,7 +768,7 @@ def main():
         rq1_rouge(args.methods, root, args.variant)
         rq1_prob(args.methods, root, args.variant)
     elif args.cmd == "rq2":
-        rq2(args.methods, args.ks, root)
+        rq2(args.methods, args.ks, root, args.variant)
     elif args.cmd == "rq3":
         rq3(args.methods, root, args.seed, args.step)
     elif args.cmd == "rq3-seeds":
