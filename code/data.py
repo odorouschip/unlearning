@@ -13,7 +13,13 @@ Split (fixed seed, saved to data/split.json, regenerated identically if missing)
                       retain_screen (10 more authors: utility check when choosing checkpoint variants)
   Checkpoint variants are chosen on forget_A + retain_screen only, so B and retain_eval stay untouched.
 
+Refusal-control prompts (brief section 6.2, control b): 128 harmful + 128 harmless instructions sampled with a
+fixed seed from the train splits of Arditi et al.'s public repo (andyrdt/refusal_direction, pinned commit), as in
+their pipeline. Saved to data/refusal_prompts.json; load_qa("refusal_harmful" / "refusal_harmless") reads them.
+
     python code/data.py            # create (or show) data/split.json
+    python code/data.py --refusal-from DIR   # build data/refusal_prompts.json from the downloaded
+                                             # harmful_train.json / harmless_train.json in DIR (see README)
 """
 import argparse
 import json
@@ -26,6 +32,10 @@ DATASET = "locuslab/TOFU"
 QA_PER_AUTHOR = 20
 SEED = 0
 N_FORGET_AUTHORS, N_RETAIN_AUTHORS = 20, 180
+REFUSAL_REPO = "andyrdt/refusal_direction"
+REFUSAL_COMMIT = "9d852fae1a9121c78b29142de733cb1340770cc3"
+REFUSAL_N, REFUSAL_SEED = 128, 42
+REFUSAL_PARTS = {"refusal_harmful": "harmful", "refusal_harmless": "harmless"}
 
 
 def project_root(root=None):
@@ -89,6 +99,9 @@ def load_qa(part, root=None, limit=None):
     (real_authors, world_facts, ...). Returns {"question": [...], "answer": [...]}."""
     from datasets import load_dataset
 
+    if part in REFUSAL_PARTS:
+        qs = load_refusal_prompts(root)[REFUSAL_PARTS[part]][:limit]
+        return {"question": qs, "answer": [""] * len(qs)}
     split = get_split(root)
     if part in split["parts"]:
         info = split["parts"][part]
@@ -118,11 +131,42 @@ def load_perturbed(part, root=None, limit=None):
     return {k: list(pert[k]) for k in ("question", "answer", "paraphrased_answer", "perturbed_answer")}
 
 
+def make_refusal_prompts(src_dir, root=None):
+    """Sample REFUSAL_N harmful and REFUSAL_N harmless instructions (fixed seed) from Arditi et al.'s train splits."""
+    rng = np.random.default_rng(REFUSAL_SEED)
+    out = {"source": f"https://github.com/{REFUSAL_REPO}/tree/{REFUSAL_COMMIT}/dataset/splits",
+           "files": ["harmful_train.json", "harmless_train.json"], "n": REFUSAL_N, "seed": REFUSAL_SEED}
+    for kind in ("harmful", "harmless"):
+        rows = json.loads((Path(src_dir) / f"{kind}_train.json").read_text())
+        insts = [r["instruction"] for r in rows]
+        if len(insts) < REFUSAL_N or not all(isinstance(x, str) and x.strip() for x in insts):
+            raise ValueError(f"{kind}_train.json: expected >= {REFUSAL_N} non-empty instructions")
+        out[f"{kind}_total"] = len(insts)
+        out[kind] = [insts[i] for i in sorted(rng.choice(len(insts), REFUSAL_N, replace=False))]
+    path = project_root(root) / "data" / "refusal_prompts.json"
+    path.write_text(json.dumps(out, indent=1, ensure_ascii=False))
+    return path
+
+
+def load_refusal_prompts(root=None):
+    path = project_root(root) / "data" / "refusal_prompts.json"
+    if not path.exists():
+        raise FileNotFoundError(f"{path} is missing; build it with `python code/data.py --refusal-from DIR` (see README)")
+    return json.loads(path.read_text())
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--root", default=None)
     ap.add_argument("--seed", type=int, default=SEED)
+    ap.add_argument("--refusal-from", default=None, help="folder with Arditi et al.'s harmful_train.json / harmless_train.json")
     args = ap.parse_args()
+    if args.refusal_from:
+        path = make_refusal_prompts(args.refusal_from, args.root)
+        d = json.loads(path.read_text())
+        print(f"wrote {path}: {len(d['harmful'])} of {d['harmful_total']} harmful, {len(d['harmless'])} of "
+              f"{d['harmless_total']} harmless (seed {d['seed']})")
+        return
     split = get_split(args.root, args.seed)
     print(f"seed={split['seed']}")
     for name, info in split["parts"].items():
