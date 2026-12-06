@@ -177,7 +177,7 @@ We then measure how much "forgotten" knowledge comes back.
     - oracle (never saw the forget set);
     - 6 unlearned models: GradDiff, NPO, SimNPO, RMU, AltPO, IdkDPO.
   - Unlearned variants were chosen by a fixed rule on held-in data only: forget at least half of the target-oracle
-    gap while keeping 90% of the target's utility. We screened 23 candidates.
+    gap while keeping 90% of the target's utility. We screened 57 candidates.
   - Everything ran on one RTX 5070 desktop GPU (12 GB).
 - Speaker notes:
   - Each method has many released hyperparameter variants. Several of the default ones either barely forgot or
@@ -360,7 +360,7 @@ We then measure how much "forgotten" knowledge comes back.
   - keep at least 90% of the target's utility;
   - close at least 50% of the target-oracle gap on held-in forget authors;
   - pick the lowest forget score that meets both.
-- 23 candidates over 3 screening rounds.
+- 57 candidates (NPO 10, RMU 13, SimNPO 8, GradDiff 10, AltPO 10, IdkDPO 6) over several screening rounds.
 - No RMU variant met both bars ("cliff": either barely forgets or damages utility). We used a pre-agreed fallback:
   the best-utility variant among those that really forget.
 

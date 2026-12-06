@@ -393,7 +393,7 @@ ROUGE-L recall on forget_A (200 QA) and retain_screen (200 QA). target 0.815 / 0
   forget_A 0.216, retain 0.719); GradDiff and AltPO show the same cliff as RMU (forget + hurt utility, or keep
   utility + barely forget; GradDiff alpha 5 missed the forget bar by 0.005). Round 3 = the gap (alpha 2; lr 2e-5 with
   the mild settings): both pass. Chosen: GradDiff lr 2e-5, alpha 5, 5 epochs (forget_A 0.388, retain 0.742);
-  AltPO lr 2e-5, beta 0.5, alpha 1, 10 epochs (forget_A 0.543, retain 0.783). 23 candidates screened in total.
+  AltPO lr 2e-5, beta 0.5, alpha 1, 10 epochs (forget_A 0.543, retain 0.783). 57 candidates screened in total (NPO 10, RMU 13, SimNPO 8, GradDiff 10, AltPO 10, IdkDPO 6).
 
 ### Final baseline on split B (`results/baseline_20261201-155935.json`; all 6 methods: `results/baseline_20261201-184033.json`)
 ROUGE-L recall, mean [bootstrap 95% CI]; forget_B and retain_eval n=200, real_authors n=100, world_facts n=117.
