@@ -4,8 +4,9 @@ Target length: about 11 minutes at a normal speaking pace (about 130 words per m
 limits. **If you have only 8 to 9 minutes,** shorten slides 3, 5 and 7 to their first two sentences each; that saves
 about 2 minutes. *Italic lines in brackets* are stage directions, not things to say.
 
-If several people present, natural handoff points are after slide 6 (the setup is done) and after slide 10 (the
-ablation results are done).
+**Two presenters:** split after slide 7. Speaker 1 does slides 1 to 7 (the question, the method, the setup and the
+baseline, about 5:10). Speaker 2 does slides 8 to 13 (all the attack results and the takeaways, about 5:40). In
+Q&A, speaker 1 takes questions about the setup, metrics and oracle, and speaker 2 takes questions about the results.
 
 ---
 
@@ -69,7 +70,7 @@ All checkpoints are public, from the OpenUnlearning project. That gives us a *ta
 an *oracle* that was never trained on the forget set, and six unlearning methods.
 
 Each method has many released variants, so we picked one per method with a fixed rule on held-in data: it has to
-forget at least half the gap to the oracle and keep 90% of its utility. We screened 23 candidates.
+forget at least half the gap to the oracle and keep 90% of its utility. We screened 57 candidates.
 
 *[Point to the green box.]* One method, IdkDPO, is trained to say "I don't know". It's our positive control for
 "learned refusal". Everything ran on one consumer GPU.
@@ -103,6 +104,8 @@ above the oracle, so they already leak a bit before we do anything. And RMU scor
 answers with gibberish, which is RMU's signature.
 
 So by the standard metric, all six "forgot". The rest of the talk asks whether that holds up under attack.
+
+*[Handoff to speaker 2:]* "...and [name] will show you what happens when we attack them."
 
 ---
 
