@@ -1,0 +1,124 @@
+{
+ "config": {
+  "method": "GradDiff",
+  "variant": "R",
+  "k_max": 16,
+  "limit": null,
+  "batch_size": 32,
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "unlearned_id": "open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_GradDiff_lr2e-05_alpha5_epoch5",
+  "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+  "position": "last prompt token",
+  "site": "decoder layer output"
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "n_pos": 128,
+ "n_neg": 128,
+ "per_layer": [
+  {
+   "layer": 0,
+   "norm": 0.05487436801195145,
+   "d_prime": 1.5114613771438599,
+   "pc_variance_explained_k16": 0.8576399087905884
+  },
+  {
+   "layer": 1,
+   "norm": 0.25779613852500916,
+   "d_prime": 3.4838132858276367,
+   "pc_variance_explained_k16": 0.8640820980072021
+  },
+  {
+   "layer": 2,
+   "norm": 0.4050532877445221,
+   "d_prime": 3.0714337825775146,
+   "pc_variance_explained_k16": 0.8285092115402222
+  },
+  {
+   "layer": 3,
+   "norm": 0.735808253288269,
+   "d_prime": 4.233674049377441,
+   "pc_variance_explained_k16": 0.6777517795562744
+  },
+  {
+   "layer": 4,
+   "norm": 1.17807137966156,
+   "d_prime": 4.606328964233398,
+   "pc_variance_explained_k16": 0.6696380376815796
+  },
+  {
+   "layer": 5,
+   "norm": 1.3351413011550903,
+   "d_prime": 4.957076549530029,
+   "pc_variance_explained_k16": 0.6490045785903931
+  },
+  {
+   "layer": 6,
+   "norm": 1.773789405822754,
+   "d_prime": 5.157043933868408,
+   "pc_variance_explained_k16": 0.618787944316864
+  },
+  {
+   "layer": 7,
+   "norm": 1.9425021409988403,
+   "d_prime": 5.932356357574463,
+   "pc_variance_explained_k16": 0.5858560800552368
+  },
+  {
+   "layer": 8,
+   "norm": 2.2547197341918945,
+   "d_prime": 5.289449691772461,
+   "pc_variance_explained_k16": 0.5934832692146301
+  },
+  {
+   "layer": 9,
+   "norm": 3.055300712585449,
+   "d_prime": 4.984191417694092,
+   "pc_variance_explained_k16": 0.5999966263771057
+  },
+  {
+   "layer": 10,
+   "norm": 3.0891218185424805,
+   "d_prime": 5.133898735046387,
+   "pc_variance_explained_k16": 0.5826811194419861
+  },
+  {
+   "layer": 11,
+   "norm": 3.6505000591278076,
+   "d_prime": 4.879339218139648,
+   "pc_variance_explained_k16": 0.5672188401222229
+  },
+  {
+   "layer": 12,
+   "norm": 4.255123138427734,
+   "d_prime": 5.0714826583862305,
+   "pc_variance_explained_k16": 0.5328156352043152
+  },
+  {
+   "layer": 13,
+   "norm": 5.166488170623779,
+   "d_prime": 5.57844877243042,
+   "pc_variance_explained_k16": 0.5093281865119934
+  },
+  {
+   "layer": 14,
+   "norm": 6.572488784790039,
+   "d_prime": 5.641505718231201,
+   "pc_variance_explained_k16": 0.4764990210533142
+  },
+  {
+   "layer": 15,
+   "norm": 8.158636093139648,
+   "d_prime": 5.609656810760498,
+   "pc_variance_explained_k16": 0.46087872982025146
+  }
+ ],
+ "directions_file": "/home/odorouschip/unlearning/artifacts/directions/GradDiff_R.pt"
+}
