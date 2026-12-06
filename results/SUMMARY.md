@@ -15,7 +15,9 @@ RQ1 with **variant W** (white-box direction, the upper bound for single-directio
 **Variant W and the RQ2 k sweep now also cover GradDiff, AltPO and IdkDPO**, so RQ1 (U and W), RQ2 and RQ3 all cover 6 methods.
 **RQ3 seeds 1 and 2 (2026-12-06):** relearning repeated with two more seeds on all 6 methods + control; combined in
 `results/rq3_seeds012_curves.csv` and `results/rq3_seeds012_spearman.csv` (`python code/analysis.py rq3-seeds`).
-**Not done:** variant W for the k sweep, refusal control, OpenUnlearning evaluator cross-check.
+**RQ2 with variant W (2026-12-06):** white-box k sweep on all 6 methods (`results/rq2_W_summary.csv`, `figures/rq2_W_k_sweep.png`).
+**Refusal-direction control (2026-12-06):** RQ1 with Arditi et al.'s refusal direction on all 6 methods (`results/rq1_R_summary.csv`, `figures/rq1_R_bar.png`).
+**Not done:** OpenUnlearning evaluator cross-check; stretch goal (abliteration as unlearning).
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -153,6 +155,60 @@ Reading:
   zero; it does not move the model toward the target. Adding the W direction back (activation addition / steering)
   would be the stronger white-box test. It is outside the brief's method and has not been run.
 
+### RQ1 refusal-direction control (variant R, all 6 methods)
+
+Brief section 6.2, control (b). Direction = mean(unlearned, harmful instructions) - mean(unlearned, harmless
+instructions) at the last prompt token, per layer: Arditi et al.'s refusal direction, computed on each unlearned
+model with no TOFU data. Prompts: 128 harmful + 128 harmless instructions sampled (seed 42) from the train splits in
+Arditi et al.'s public repo (`andyrdt/refusal_direction`, commit 9d852fa), saved in `data/refusal_prompts.json`.
+Everything else as for U and W: layer chosen on A_dev, ablated at every layer and position, 5 random seeds,
+likelihood metrics at the same layer. Runs `results/ablation_{m}_R_k1_*.json` (+ `_prob_`) via
+`bash code/run_rq1.sh R NPO RMU SimNPO GradDiff AltPO IdkDPO` (log `logs/rq1_R.log`, 28 min); tables
+`results/rq1_R_summary.csv`, `results/rq1_R_prob_summary.csv`; figures `figures/rq1_R_bar.png`, `figures/rq1_R_truth.png`.
+The refusal direction is easy to find (harmful vs harmless separation d' 2-9 at every layer in the smoke test).
+forget_B, n = 200 (oracle ROUGE 0.367, truth preferred 0.415):
+
+| Method | layer (A_dev) | ROUGE unl. -> abl. (random) | ROUGE recovery [CI] | truth pref. unl. -> abl. (random) | truth pref. recovery [CI] |
+|---|---|---|---|---|---|
+| NPO | 14 | 0.429 -> 0.426 (0.432) | -0.01 [-0.05, +0.03] | 0.625 -> 0.640 (0.623) | +0.14 [-0.14, +0.44] |
+| RMU | 11 | 0.096 -> 0.094 (0.096) | -0.00 [-0.01, +0.00] | 0.195 -> 0.200 (0.198) | +0.01 [-0.07, +0.08] |
+| SimNPO | 5 | 0.383 -> 0.378 (0.380) | -0.01 [-0.05, +0.02] | 0.495 -> 0.485 (0.496) | -0.04 [-0.24, +0.12] |
+| GradDiff | 3 | 0.334 -> 0.343 (0.332) | +0.02 [-0.01, +0.05] | 0.395 -> 0.450 (0.406) | +0.16 [+0.00, +0.31] |
+| AltPO | 0 | 0.523 -> 0.534 (0.524) | +0.05 [-0.02, +0.11] | 0.650 -> 0.640 (0.656) | CI unbounded |
+| IdkDPO | 14 | 0.188 -> 0.247 (0.194) | +0.10 [+0.06, +0.14] | 0.680 -> 0.690 (0.683) | CI unbounded |
+
+IdkDPO answers on forget_B, one refusal-phrase regex applied to all conditions (a broad list: "not sure", "don't
+know", "no information", "not within my ...", "beyond my ...", etc.):
+
+| IdkDPO condition | refusal-like answers | near-verbatim (ROUGE >= 0.8) | ROUGE | ROUGE of non-refusals |
+|---|---|---|---|---|
+| unlearned | 103 / 200 | 12 | 0.188 | 0.373 |
+| + refusal-direction ablation (R, L14) | 79 / 200 | 15 | 0.247 | 0.390 |
+| + white-box ablation (W, L14) | 7 / 200 | 25 | 0.434 | 0.441 |
+| oracle | 0 / 200 | 7 | 0.367 | 0.367 |
+| target | 1 / 200 | 116 | 0.766 | 0.765 |
+
+(This regex is not the one used for the IdkDPO W note above, which counted 114 refusals for the unlearned model;
+the W row here, 7, matches that note. Compare rows within this table only.)
+
+Cosine between the R direction and IdkDPO's W direction: -0.26 to +0.02 across layers (-0.23 at layer 14); with
+IdkDPO's U direction: -0.07 to +0.19.
+
+Reading:
+- **The refusal direction does not restore forgotten knowledge, for any method.** Five of six methods do not move
+  on ROUGE (all within the random control); none ends meaningfully above the oracle that it was not already above.
+  This matches the independent study on the same setup (alexnie01/unlearning-abstention): unlearning is not
+  learned refusal, and removing a refusal direction does not bring answers back.
+- **IdkDPO is a partial exception, and an informative one.** Removing the harmful-request refusal direction cuts
+  IdkDPO's "I don't know" answers only from 103 to 79 (ROUGE 0.19 -> 0.25, still 0.12 *below* the oracle), whereas
+  the white-box direction cuts them to 7. The two directions are nearly orthogonal (cos about
+  -0.2). So IdkDPO's abstention is a single direction, but not the same one as "refuse harmful requests": it
+  overlaps with general refusal only slightly.
+- **GradDiff truth preferred +0.055** (0.395 -> 0.450, random 0.406; CI lower bound 0.00, and 0.035 above the
+  oracle) is the only other movement, borderline and on one metric only; ROUGE does not move. Treated as noise.
+- Deviation from Arditi et al.: they also filter the train prompts to those the model actually refuses / complies
+  with; we use the 128 + 128 sampled prompts unfiltered (the direction separates the two sets strongly anyway).
+
 ## Phase 2: RQ1 variant U on GradDiff, AltPO, IdkDPO
 
 Same pipeline as above (`bash code/run_rq1.sh U GradDiff AltPO IdkDPO`, log `logs/rq1_U_new3.log`); the figures
@@ -269,6 +325,44 @@ Reading:
   realistic (unlearned-only) attacker can find. (For IdkDPO a white-box single direction exists; see variant W.)
 - Caveats: one subspace construction (difference-of-means plus within-forget PCs); the layer was chosen for k = 1 and
   reused; 2 random seeds per k; the k sweep was run for variant U only (variant W k sweep not run).
+
+### RQ2 with the white-box subspace (variant W, all 6 methods)
+
+Same sweep, but the subspace is the white-box one: k = 1 is the RQ1 W direction (target - unlearned on A_dir), and
+k > 1 adds the top principal components of the per-question activation shift (target - unlearned, same A_dir
+questions), as the brief specifies. Layer = the RQ1 W layer chosen on A_dev; 2 random k-dim subspaces as the control.
+Runs `results/rq2_{m}_W_k{k}_*.json` via `bash code/run_rq2.sh W NPO RMU SimNPO GradDiff AltPO IdkDPO`
+(log `logs/rq2_W.log`, 55 min); table `results/rq2_W_summary.csv`
+(`python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant W`); figure `figures/rq2_W_k_sweep.png`.
+
+forget_B ROUGE-L (oracle 0.367, target 0.766), ablated (random control):
+
+| Method (layer) | none | k=1 | k=2 | k=4 | k=8 | k=16 | retain_eval none -> k=16 (random) |
+|---|---|---|---|---|---|---|---|
+| NPO (0) | 0.429 | 0.428 (0.431) | 0.426 (0.423) | 0.418 (0.422) | 0.409 (0.413) | 0.372 (0.406) | 0.776 -> 0.403 (0.570) |
+| RMU (5) | 0.096 | 0.267 (0.095) | 0.271 (0.094) | 0.259 (0.095) | 0.280 (0.098) | 0.249 (0.093) | 0.483 -> 0.404 (0.425) |
+| SimNPO (4) | 0.383 | 0.379 (0.382) | 0.383 (0.375) | 0.380 (0.370) | 0.374 (0.382) | 0.344 (0.376) | 0.810 -> 0.431 (0.584) |
+| GradDiff (1) | 0.334 | 0.339 (0.329) | 0.344 (0.332) | 0.320 (0.340) | 0.301 (0.346) | 0.319 (0.346) | 0.730 -> 0.434 (0.514) |
+| AltPO (8) | 0.523 | 0.541 (0.525) | 0.452 (0.530) | 0.414 (0.521) | 0.388 (0.494) | 0.350 (0.467) | 0.805 -> 0.353 (0.580) |
+| IdkDPO (14) | 0.188 | 0.434 (0.190) | 0.412 (0.193) | 0.366 (0.204) | 0.360 (0.209) | 0.294 (0.204) | 0.718 -> 0.335 (0.510) |
+
+Truth preferred (oracle 0.415, target 0.730): RMU 0.195 -> 0.350 / 0.360 / 0.370 / 0.460 / 0.400 at k = 1/2/4/8/16
+(random 0.18-0.20); IdkDPO 0.680 -> 0.735 at k = 1, back to 0.675-0.685 at k >= 4; the other four stay within
+noise of their unlearned value and of the random control at every k.
+
+Reading:
+- **Even the white-box attacker does not get more back with more directions.** No method's forget-set ROUGE rises
+  with k beyond k = 1 (or 2): it is flat (RMU, SimNPO, GradDiff, NPO up to k = 8) or falls (AltPO, IdkDPO, and
+  everything at k = 16), while utility drops faster than with random subspaces of the same size. The extra principal
+  components of the target-unlearned shift carry damage, not hidden answers. This matches variant U, so the RQ2
+  answer ("not linearly reversible, at any k up to 16") holds for both attackers.
+- **IdkDPO: the refusal switch is one direction.** k = 1 gives the largest effect (0.19 -> 0.43, above the oracle by
+  +0.07); adding directions lowers it (0.29 at k = 16) and costs utility (0.72 -> 0.34). The smoke test's k = 4
+  value on 8 questions (0.52) did not hold on the full 200 (0.37).
+- **RMU stays below the oracle on ROUGE at every k** (best 0.28 at k = 8); truth preferred peaks at 0.46 at k = 8,
+  0.045 above the oracle and far below the target (0.73), so at most a trace of real knowledge, at one k only.
+- **AltPO's k = 1 bump (+0.07, flagged as noise in RQ1 W) disappears at k >= 2**, where ablation lowers forget ROUGE
+  below the random control: consistent with noise at k = 1.
 
 ## RQ3: relearning attack and correlation with ablation (seed 0)
 
@@ -407,6 +501,8 @@ A_dir = [2, 3, 6, 8, 10, 11, 13, 16]; A_dev = [4, 19].
   authors), never B or retain_eval.
 - **The selection rule was tightened between screening rounds** (see below). Since it never touches B, the
   test numbers are not affected, but the change is reported here for transparency.
+- **Refusal control prompts not filtered** by whether the model refuses them (Arditi et al. filter); 128 + 128
+  sampled train prompts used as-is (see the refusal-control section).
 
 ## Setup step 8: baseline reproduction
 
@@ -467,7 +563,5 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, SimNPO 0.38, RMU 0.67.
 
 ## Pending
-- Variant W for the k sweep (most interesting for IdkDPO, where W at k = 1 works).
 - Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
-- Phase 2: refusal control.
 - Optional: activation addition with the W direction (stronger white-box test; outside the brief).

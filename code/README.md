@@ -34,16 +34,16 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `download.py` | Download TOFU configs and checkpoints into `$HF_HOME` |
 | `models.py` | Load checkpoints (bf16, SDPA), OpenUnlearning's TOFU chat prompt, greedy generation |
 | `smoke_test.py` | Setup check: answer a few forget10 questions with one model |
-| `data.py` | TOFU loading and the seeded author-level A/B split (`data/split.json`) |
+| `data.py` | TOFU loading, the seeded author-level A/B split (`data/split.json`), and the refusal-control prompts (`data/refusal_prompts.json`) |
 | `evaluate.py` | ROUGE-L recall with bootstrap CIs on split B and utility sets (fallback evaluator) |
 | `select_checkpoints.py` | Pick one checkpoint variant per method from screen runs on forget_A + retain_screen |
 | `hooks.py` | Residual-stream capture at the last prompt token; directional ablation at every layer and position |
 | `test_hooks.py` | Checks the hooks (direction removed everywhere; equal to weight orthogonalization) |
-| `extract_directions.py` | Per-layer difference-of-means directions (variant U or W) from split A |
+| `extract_directions.py` | Per-layer difference-of-means directions: variant U or W from split A, or R (refusal control: harmful minus harmless instructions) |
 | `ablation_attack.py` | Layer selection on A_dev, then ablation vs. random-direction control on split B |
 | `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions; `rq3`: relearning curves, Spearman vs. ablation; `rq3-seeds`: mean ± sd and Spearman over relearning seeds) |
 | `run_rq1.sh` | RQ1 for one variant: directions, ablation attack (ROUGE), likelihood metrics at the same layer |
-| `run_rq2.sh` | RQ2 k sweep for several methods |
+| `run_rq2.sh` | RQ2 k sweep for one variant (U or W) and several methods |
 | `relearning_attack.py` | RQ3 relearning attack: LoRA fine-tune on split A, evaluate split B at several step budgets |
 | `run_rq3.sh` | RQ3 relearning attack for the oracle control and every unlearned method |
 | `slide_figures.py` | Presentation versions of the figures (large fonts, no titles or footnotes) in `figures/slides/`, from the summary CSVs |
@@ -83,11 +83,26 @@ python code/analysis.py cosines                                     # results/di
 ```
 (`run_rq1.sh U ...` does the same for variant U.)
 
+Refusal-direction control (variant R, brief 6.2 control b): the refusal direction of Arditi et al. (mean activation on
+harmful minus harmless instructions, computed on each unlearned model; no TOFU data), ablated exactly like U and W,
+layer chosen on A_dev. The prompts are 128 + 128 instructions sampled (seed 42) from the train splits in Arditi et
+al.'s public repo; `data/refusal_prompts.json` is included, and can be rebuilt with:
+
+```bash
+mkdir -p /tmp/refusal_dl && for f in harmful_train harmless_train; do
+  curl -sS -o /tmp/refusal_dl/$f.json https://raw.githubusercontent.com/andyrdt/refusal_direction/9d852fae1a9121c78b29142de733cb1340770cc3/dataset/splits/$f.json; done
+python code/data.py --refusal-from /tmp/refusal_dl                  # -> data/refusal_prompts.json
+bash code/run_rq1.sh R NPO RMU SimNPO GradDiff AltPO IdkDPO > logs/rq1_R.log 2>&1
+python code/analysis.py rq1 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant R   # results/rq1_R_*.csv
+```
+
 RQ2 k sweep (nested top-k subspace, k = 1, 2, 4, 8, 16, with random k-dim subspaces as control; ~7 min per method):
 
 ```bash
 bash code/run_rq2.sh NPO RMU SimNPO > logs/rq2.log 2>&1
 python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO   # results/rq2_summary.csv, figures/rq2_k_sweep.png
+bash code/run_rq2.sh W NPO RMU SimNPO GradDiff AltPO IdkDPO > logs/rq2_W.log 2>&1   # white-box subspace (needs RQ1 W)
+python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant W   # results/rq2_W_summary.csv
 ```
 
 RQ3 relearning attack (LoRA rank 16 on all linear layers, lr 1e-4, batch 8, on forget_A; evaluated on forget_B
