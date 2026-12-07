@@ -38,6 +38,9 @@ unlearned:
   AltPO:    open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_AltPO_lr2e-05_beta0.5_alpha1_epoch10
   #   IdkDPO: forget_A 0.216, retain_screen 0.719 (round 2)
   IdkDPO:   open-unlearning/unlearn_tofu_Llama-3.2-1B-Instruct_forget10_IdkDPO_lr1e-05_beta0.1_alpha2_epoch10
+  # Stretch goal (brief 6.6): not an OpenUnlearning checkpoint. The target with its forget-set direction projected
+  #   out of the weights (code/reverse_abliteration.py, layer chosen on forget_A_dev + retain_screen); saved locally.
+  RevAbl:   $ARTIFACT_DIR/models/RevAbl
 
 screen_candidates:
   NPO:   # repro config first; the others add retain weight (alpha) and/or train less, to limit collateral damage
