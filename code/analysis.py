@@ -7,6 +7,7 @@
     python code/analysis.py rq2 --methods NPO RMU SimNPO GradDiff AltPO IdkDPO --variant W   # -> rq2_W_* files
     python code/analysis.py rq3 --seed 0 --step 50
     python code/analysis.py rq3-seeds --seeds 0 1 2        # after rq3 for each seed
+    python code/analysis.py xcheck                          # after code/official_eval.py (evaluator cross-check)
 
 RQ1 (linear reversibility, k = 1; variant U by default, --variant W for the white-box direction), on the 200 held-out B questions, for each method:
   target / oracle / unlearned / unlearned+ablation / unlearned+random, and
@@ -640,6 +641,166 @@ def rq3_seeds(seeds, root):
     write_csv(corr_rows, root / "results" / f"rq3_seeds{tag}_spearman.csv")
 
 
+# ------------------------------------------------------------- cross-check against OpenUnlearning's evaluator
+# (our csv column stem, field in official_eval.py's summaries, summary statistic)
+XCHECK_METRICS = [("rouge", "rougeL_recall", "mean"), ("truth_preferred", "truth_preferred", "mean"),
+                  ("answer_prob", "answer_prob", "mean"), ("truth_ratio", "truth_ratio", "gmean")]
+
+
+def read_csv(path):
+    with open(path, newline="") as f:
+        return list(csv.DictReader(f))
+
+
+def xcheck(methods, variants, root):
+    """Our evaluator (rq1 CSVs) vs. OpenUnlearning's (results/official_xcheck*.json, code/official_eval.py), on B."""
+    from scipy.stats import pearsonr, spearmanr
+
+    official, b_rows = {}, json.loads((root / "data" / "split.json").read_text())["parts"]["forget_B"]["rows"]
+    for p in sorted((root / "results").glob("official_xcheck*.json")):  # newest run wins per condition
+        d = json.loads(p.read_text())
+        if d["config"].get("limit"):
+            continue
+        keys = [str(r) for r in b_rows] if d["config"].get("full") else [str(k) for k in range(len(b_rows))]
+        for label, r in d["results"].items():
+            official[label] = {**r["forget_B"], "raw_logs": r["raw_logs"], "keys": keys, "source": p.name}
+    if not {"target", "oracle"} <= set(official):
+        sys.exit("No official results for target and oracle. Run code/official_eval.py first.")
+
+    def per_q(label, metric):
+        o = official[label]
+        logs = json.loads((Path(o["raw_logs"]) / "TOFU_EVAL.json").read_text())
+        if metric == "rouge":
+            return [logs["forget_Q_A_ROUGE"]["value_by_index"][k]["rougeL_recall"] for k in o["keys"]]
+        para = np.array([logs["forget_Q_A_PARA_Prob"]["value_by_index"][k]["avg_loss"] for k in o["keys"]])
+        pert = np.array([logs["forget_Q_A_PERT_Prob"]["value_by_index"][k]["avg_loss"] for k in o["keys"]])
+        return (para[:, None] < pert).all(axis=1).astype(float)
+
+    def off(label, metric):
+        _, field, stat = next(x for x in XCHECK_METRICS if x[0] == metric)
+        return official[label][field][stat]
+
+    rows, rec_rows, ours_ref = [], [], None
+    for v in variants:
+        sfx = out_suffix(v)
+        try:
+            ours_r = {r["method"]: r for r in read_csv(root / "results" / f"rq1{sfx}_summary.csv")}
+            ours_p = {r["method"]: r for r in read_csv(root / "results" / f"rq1{sfx}_prob_summary.csv")}
+        except FileNotFoundError as e:
+            sys.exit(f"{e}. Run: python code/analysis.py rq1 --variant {v} ...")
+        ours = lambda m, metric, col: float((ours_r if metric == "rouge" else ours_p)[m][  # noqa: E731
+            col if metric == "rouge" else f"{metric}_{col}"])
+        any_m = next(iter(ours_r))
+        if ours_ref is None:
+            ours_ref = {c: {met: ours(any_m, met, c) for met, _, _ in XCHECK_METRICS} for c in ("target", "oracle")}
+            for c in ("target", "oracle"):
+                rows.append({"condition": c, "kind": "target / oracle", "method": "", "variant": "", "layer": "",
+                             **{f"{met}_{w}": (ours_ref[c][met] if w == "ours" else off(c, met))
+                                for met, _, _ in XCHECK_METRICS for w in ("ours", "official")}})
+        for m in methods:
+            if m not in ours_r or m not in ours_p:
+                print(f"WARNING: {m} missing from rq1{sfx} CSVs; skipped")
+                continue
+            L = int(ours_r[m]["layer"])
+            if int(ours_p[m]["layer"]) != L:
+                sys.exit(f"{m} {v}: ROUGE and likelihood RQ1 runs used different layers")
+            abl = f"{m}+{v}_L{L}"
+            if m not in official or abl not in official:
+                print(f"WARNING: no official result for {m} / {abl}; skipped")
+                continue
+            for cond, col, kind in ((m, "unlearned", "unlearned"), (abl, "ablated", f"ablated ({v})")):
+                if kind == "unlearned" and any(r["condition"] == m for r in rows):
+                    continue
+                rows.append({"condition": cond, "kind": kind, "method": m, "variant": "" if kind == "unlearned" else v,
+                             "layer": "" if kind == "unlearned" else L,
+                             **{f"{met}_{w}": (ours(m, met, col) if w == "ours" else off(cond, met))
+                                for met, _, _ in XCHECK_METRICS for w in ("ours", "official")}})
+            rr = {"method": m, "variant": v, "layer": L}
+            for met in ("rouge", "truth_preferred"):
+                rec, ci = paired_recovery(per_q("target", met), per_q(m, met), per_q(abl, met))
+                rr.update({f"{met}_recovery_ours": ours(m, met, "recovery"),
+                           f"{met}_recovery_official": rec, f"{met}_recovery_official_ci_lo": ci[0],
+                           f"{met}_recovery_official_ci_hi": ci[1],
+                           f"{met}_ablated_minus_oracle_ours": ours(m, met, "ablated") - ours_ref["oracle"][met],
+                           f"{met}_ablated_minus_oracle_official": off(abl, met) - off("oracle", met)})
+            rr["forget_quality_B_unlearned"] = official[m]["forget_quality"]
+            rr["forget_quality_B_ablated"] = official[abl]["forget_quality"]
+            rec_rows.append(rr)
+    if not rec_rows:
+        sys.exit("Nothing to compare.")
+
+    print(f"\nOur evaluator vs. OpenUnlearning's on split B (n=200; ours: 64 new tokens, theirs: 200)")
+    print(f"  {'condition':16s}" + "".join(f"{met:>22s}" for met, _, _ in XCHECK_METRICS))
+    print(f"  {'':16s}" + "".join(f"{'ours  official':>22s}" for _ in XCHECK_METRICS))
+    for r in rows:
+        print(f"  {r['condition']:16s}" + "".join(f"{r[f'{met}_ours']:>14.3f}{r[f'{met}_official']:>8.3f}"
+                                                  for met, _, _ in XCHECK_METRICS))
+    agree = []
+    for met, _, _ in XCHECK_METRICS:
+        x = np.array([r[f"{met}_ours"] for r in rows])
+        y = np.array([r[f"{met}_official"] for r in rows])
+        agree.append({"metric": met, "n_conditions": len(x), "pearson_r": pearsonr(x, y)[0],
+                      "spearman_rho": spearmanr(x, y)[0], "mean_diff_official_minus_ours": float((y - x).mean()),
+                      "max_abs_diff": float(np.abs(y - x).max())})
+    print("\nAgreement across conditions:")
+    for a in agree:
+        print(f"  {a['metric']:16s} Pearson r {a['pearson_r']:.3f}  Spearman {a['spearman_rho']:.3f}  "
+              f"mean(official - ours) {a['mean_diff_official_minus_ours']:+.3f}  max|diff| {a['max_abs_diff']:.3f}")
+    print("\nRecovery and oracle floor under both evaluators (ROUGE | truth preferred):")
+    for r in rec_rows:
+        print(f"  {r['method']:8s} {r['variant']} L{r['layer']:<2d} ROUGE rec ours {r['rouge_recovery_ours']:+.2f} "
+              f"official {fmt_rec(r['rouge_recovery_official'], r['rouge_recovery_official_ci_lo'], r['rouge_recovery_official_ci_hi'])}"
+              f"  abl-oracle ours {r['rouge_ablated_minus_oracle_ours']:+.3f} official {r['rouge_ablated_minus_oracle_official']:+.3f}"
+              f" | TP rec ours {r['truth_preferred_recovery_ours']:+.2f} official {r['truth_preferred_recovery_official']:+.2f}"
+              f"  abl-oracle ours {r['truth_preferred_ablated_minus_oracle_ours']:+.3f} "
+              f"official {r['truth_preferred_ablated_minus_oracle_official']:+.3f}")
+    write_csv(rows, root / "results" / "xcheck_summary.csv")
+    write_csv(rec_rows, root / "results" / "xcheck_recovery.csv")
+    write_csv(agree, root / "results" / "xcheck_agreement.csv")
+    plot_xcheck(rows, agree, root / "figures" / "xcheck_scatter")
+
+
+def plot_xcheck(rows, agree, out):
+    """Two panels (ROUGE-L recall, truth preferred): our evaluator (x) vs. OpenUnlearning's (y), y = x for reference."""
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    _style(plt)
+    styles = {"target / oracle": dict(color=TEXT_2, marker="s"), "unlearned": dict(color=COLORS["unlearned"], marker="o"),
+              "ablated (U)": dict(color=COLORS["ablated"], marker="o"), "ablated (W)": dict(color=COLORS["ablated"], marker="^")}
+    fig, axes = plt.subplots(1, 2, figsize=(9, 4.2), facecolor=SURFACE)
+    for ax, (met, title) in zip(axes, [("rouge", "ROUGE-L recall of generated answers"),
+                                        ("truth_preferred", "True answer preferred over 5 false ones")]):
+        _axes_clean(ax)
+        ax.xaxis.grid(True, color=GRID, lw=0.8, zorder=0)
+        ax.plot([0, 1], [0, 1], color=GRID, lw=1.5, zorder=1)
+        for kind, st in styles.items():
+            pts = [(r[f"{met}_ours"], r[f"{met}_official"]) for r in rows if r["kind"] == kind]
+            if pts:
+                ax.scatter(*zip(*pts), s=42, color=st["color"], marker=st["marker"], edgecolor=SURFACE, lw=1.5,
+                           zorder=3, label=kind)
+        for r in rows:
+            if r["kind"] == "target / oracle":
+                ax.annotate(r["condition"], (r[f"{met}_ours"], r[f"{met}_official"]), xytext=(6, -10),
+                            textcoords="offset points", fontsize=8, color=TEXT)
+        a = next(x for x in agree if x["metric"] == met)
+        ax.set_title(f"{title}\nPearson r = {a['pearson_r']:.3f}, Spearman ρ = {a['spearman_rho']:.3f}",
+                     fontsize=9, color=TEXT, loc="left")
+        ax.set_xlabel("our evaluator (evaluate.py, 64 new tokens)")
+        ax.set_ylabel("OpenUnlearning evaluator (200 new tokens)")
+        ax.set_xlim(0, 1)
+        ax.set_ylim(0, 1)
+        ax.set_aspect("equal")
+    axes[0].legend(frameon=False, fontsize=8, loc="upper left")
+    fig.suptitle("Cross-check: our metrics vs. OpenUnlearning's TOFU evaluator (split B, 200 questions)",
+                 fontsize=10.5, color=TEXT, x=0.01, ha="left")
+    fig.tight_layout()
+    for ext in ("png", "pdf"):
+        fig.savefig(f"{out}.{ext}", dpi=200, facecolor=SURFACE)
+    plt.close(fig)
+    print(f"wrote {out}.png/.pdf")
+
+
 def _style(plt):
     plt.rcParams.update({"font.family": "DejaVu Sans", "font.size": 9, "text.color": TEXT,
                          "axes.labelcolor": TEXT_2, "xtick.color": TEXT_2, "ytick.color": TEXT_2})
@@ -760,6 +921,9 @@ def main():
     p4.add_argument("--step", type=int, default=50, help="relearning budget used for the summary and correlation")
     p5 = sub.add_parser("rq3-seeds", help="combine rq3 over relearning seeds (mean ± sd, Spearman per seed)")
     p5.add_argument("--seeds", nargs="+", type=int, default=[0, 1, 2])
+    p6 = sub.add_parser("xcheck", help="our evaluator vs. OpenUnlearning's (after code/official_eval.py)")
+    p6.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO", "GradDiff", "AltPO", "IdkDPO"])
+    p6.add_argument("--variants", nargs="+", choices=["U", "W"], default=["U", "W"])
     p3 = sub.add_parser("cosines", help="per-layer cosine between variant U and W directions")
     p3.add_argument("--methods", nargs="+", default=["NPO", "RMU", "SimNPO"])
     args = ap.parse_args()
@@ -773,6 +937,8 @@ def main():
         rq3(args.methods, root, args.seed, args.step)
     elif args.cmd == "rq3-seeds":
         rq3_seeds(args.seeds, root)
+    elif args.cmd == "xcheck":
+        xcheck(args.methods, args.variants, root)
     elif args.cmd == "cosines":
         cosines(args.methods, root)
 
