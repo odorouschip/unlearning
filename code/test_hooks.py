@@ -16,25 +16,10 @@ import yaml
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from data import load_qa  # noqa: E402
-from hooks import ablate, decoder_layers, last_token_activations, orthonormalize  # noqa: E402
+from hooks import ablate, decoder_layers, last_token_activations, orthogonalize_weights, orthonormalize  # noqa: E402
 from models import format_prompt, generate, load_model  # noqa: E402
 
 HERE = Path(__file__).resolve().parent
-
-
-@torch.no_grad()
-def orthogonalize_weights(model, R):
-    """Project the directions out of every matrix that writes to the residual stream.
-    Llama-3.2-1B ties lm_head to the input embedding, so untie first: only the INPUT embedding
-    writes to the residual stream; the output head must stay unchanged."""
-    if model.lm_head.weight.data_ptr() == model.model.embed_tokens.weight.data_ptr():
-        model.lm_head.weight = torch.nn.Parameter(model.lm_head.weight.detach().clone())
-    P = (R.T @ R).to(model.device)  # [d, d] projector onto span(R), float32
-    E = model.model.embed_tokens.weight
-    E.copy_((E.float() - E.float() @ P).to(E.dtype))
-    for layer in decoder_layers(model):
-        for W in (layer.self_attn.o_proj.weight, layer.mlp.down_proj.weight):  # [d_model, d_in]
-            W.copy_((W.float() - P @ W.float()).to(W.dtype))
 
 
 @torch.no_grad()
