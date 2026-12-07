@@ -39,7 +39,7 @@ from data import get_split, load_qa, project_root  # noqa: E402
 from evaluate import bootstrap_ci, versions  # noqa: E402
 from extract_directions import artifact_dir  # noqa: E402
 from hooks import ablate  # noqa: E402
-from models import free_model  # noqa: E402
+from models import free_model, resolve_model_id  # noqa: E402
 
 METRICS = ["forget_Q_A_ROUGE", "forget_Q_A_Prob", "forget_truth_ratio", "forget_quality"]
 REF_REPO = "open-unlearning/eval"
@@ -168,6 +168,7 @@ def main():
     models = []
     for m in args.models:
         mid = cfg_ck.get(m) if m in ("target", "oracle") else cfg_ck["unlearned"].get(m)
+        mid = resolve_model_id(mid) if mid else mid
         if not mid:
             sys.exit(f"Unknown model '{m}'. Use target, oracle or one of {list(cfg_ck['unlearned'])}.")
         conds = ["none"] if m in ("target", "oracle") else args.ablate

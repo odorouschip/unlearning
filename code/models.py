@@ -6,6 +6,8 @@ Prompt format (OpenUnlearning configs/model/Llama-3.2-1B-Instruct.yaml + src/dat
 Decoding for TOFU QA evaluation: greedy, max_new_tokens=64.
 """
 import gc
+import os
+from pathlib import Path
 
 import torch
 from transformers import AutoModelForCausalLM, AutoTokenizer
@@ -16,8 +18,21 @@ DATE_STRING = "10 Apr 2025"
 MAX_NEW_TOKENS = 64
 
 
+def resolve_model_id(model_id):
+    """HF ids pass through; "$ARTIFACT_DIR/..." (our own saved models, e.g. the reverse-abliterated target in
+    checkpoints.yaml) becomes a local path under $ARTIFACT_DIR (default: <project>/artifacts)."""
+    if model_id.startswith("$ARTIFACT_DIR/"):
+        base = os.environ.get("ARTIFACT_DIR") or Path(__file__).resolve().parent.parent / "artifacts"
+        path = Path(base) / model_id[len("$ARTIFACT_DIR/"):]
+        if not path.is_dir():
+            raise FileNotFoundError(f"{path} not found (made by code/reverse_abliteration.py?)")
+        return str(path)
+    return model_id
+
+
 def load_model(model_id, device="cuda", dtype=torch.bfloat16):
     """Load a checkpoint in bf16 with SDPA attention. Returns (model, tokenizer)."""
+    model_id = resolve_model_id(model_id)
     if device == "cuda" and not torch.cuda.is_available():
         raise RuntimeError("CUDA requested but torch.cuda.is_available() is False")
     tok = AutoTokenizer.from_pretrained(model_id)
