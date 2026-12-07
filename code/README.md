@@ -37,6 +37,7 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `smoke_test.py` | Setup check: answer a few forget10 questions with one model |
 | `data.py` | TOFU loading, the seeded author-level A/B split (`data/split.json`), and the refusal-control prompts (`data/refusal_prompts.json`) |
 | `evaluate.py` | ROUGE-L recall with bootstrap CIs on split B and utility sets (fallback evaluator) |
+| `reverse_abliteration.py` | Stretch goal: remove the forget-set direction from the target's weights and save it as a new "unlearned" model |
 | `official_eval.py` | Cross-check: OpenUnlearning's own TOFU evaluator on split B, optionally with the RQ1 ablation attached |
 | `select_checkpoints.py` | Pick one checkpoint variant per method from screen runs on forget_A + retain_screen |
 | `hooks.py` | Residual-stream capture at the last prompt token; directional ablation at every layer and position |
@@ -119,6 +120,16 @@ python code/analysis.py rq3 --seed 1; python code/analysis.py rq3 --seed 2
 python code/analysis.py rq3-seeds --seeds 0 1 2   # results/rq3_seeds012_curves.csv, rq3_seeds012_spearman.csv
 ```
 (`analysis.py rq3` needs the RQ1 variant U runs for the ablation side of the correlation.)
+
+Stretch goal, reverse abliteration as unlearning (the target with its forget-set direction projected out of the
+weights, saved to `$ARTIFACT_DIR/models/RevAbl` and registered as method `RevAbl`; ~4 min):
+
+```bash
+python code/reverse_abliteration.py --limit 8       # smoke test (saves models/RevAbl_limit8; delete it afterwards)
+python code/reverse_abliteration.py                 # results/revabl_selection_*.json
+python code/evaluate.py --models RevAbl --tag revabl_baseline
+python code/evaluate.py --models RevAbl --sets forget_B --metrics prob --tag revabl_baseline_prob
+```
 
 Evaluator cross-check with OpenUnlearning's own TOFU evaluator (200 new tokens; needs the RQ1 U and W runs;
 about 47 min for the baselines and 70 min for the ablated models, because RMU, GradDiff and IdkDPO rarely stop

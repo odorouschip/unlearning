@@ -1,6 +1,6 @@
 # Results summary
 
-Status as of 2026-12-06, 21:00. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-06, 22:30. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
@@ -20,7 +20,9 @@ RQ1 with **variant W** (white-box direction, the upper bound for single-directio
 **Evaluator cross-check (2026-12-06):** OpenUnlearning's own TOFU evaluator reproduces its published target log on our
 PC and agrees with our evaluator on all 20 conditions: 8 baselines + 12 ablated models (U and W).
 Every RQ1 conclusion holds under it (section "Evaluator cross-check" below; `figures/xcheck_scatter.png`).
-**Not done:** stretch goal (abliteration as unlearning).
+**Stretch goal, reverse abliteration as unlearning (2026-12-06):** removing one forget-set direction from the target's weights
+does **not** unlearn: forget_B ROUGE 0.756 vs. the target's 0.766 (section "Stretch goal" below). The attacks were not run,
+because there is nothing to recover.
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -460,6 +462,47 @@ Reading:
   oracle (+0.16 to +0.23 for every method) counts.
 - Runtime: these 14 runs took ~16 h (20:32 Dec 5 to 12:18 Dec 6; ~40-120 min per model instead of ~5),
   most likely because other Windows programs were using the GPU at the same time. Timing only; the results do not depend on it.
+
+## Stretch goal: reverse abliteration as unlearning (brief 6.6), k = 1
+
+`code/reverse_abliteration.py`; selection run `results/revabl_selection_20261206-221540.json`; evaluation
+`results/revabl_baseline_20261206-221932.json` and `results/revabl_baseline_prob_20261206-221959.json`.
+
+**What we did:**
+- Direction per layer, on the **target**: mean(forget10, A + B) - mean(retain_dir), at the last prompt token.
+  This uses the whole forget set, because this is now the unlearning method.
+- Layer chosen with the checkpoint-screen rule on non-B data. The utility bar is retain_screen >= 0.9 x target. The
+  forget bar is that forget_A_dev closes >= 50% of the target-oracle gap.
+- Then orthogonalized the target's weights against that direction: the embedding plus every o_proj and down_proj.
+  The tied output head was untied and left unchanged.
+- Saved as `$ARTIFACT_DIR/models/RevAbl`, registered as method `RevAbl` in `checkpoints.yaml`.
+- Check: the saved model gives the same answers as the hook version (15/16 identical on forget_A_dev; the 16th
+  diverges mid-answer). The direction is gone from the embedding (max |E·r| = 6e-4). The output head is unchanged.
+
+**Layer selection** (forget_A_dev ROUGE; target 0.749, oracle 0.329, forget bar <= 0.539):
+- Every layer stays between 0.678 and 0.774. The best, layer 10, closes only 17% of the gap.
+- No layer reaches the forget bar. The pre-agreed fallback picked layer 10: the lowest forget_A_dev among layers
+  that pass the utility bar.
+- Direction norms grow with depth, from 0.0 at layer 0 to 3.3 at layer 15.
+
+**Result on split B and the utility sets** (ROUGE-L recall, our evaluator):
+
+| model | forget_B | truth preferred (B) | retain_eval | real_authors | world_facts |
+|---|---|---|---|---|---|
+| target | 0.766 | 0.730 | 0.787 | 0.820 | 0.822 |
+| **RevAbl (layer 10)** | **0.756** [0.717, 0.796] | **0.735** | 0.776 | 0.827 | 0.824 |
+| oracle | 0.367 | 0.415 | 0.798 | 0.862 | 0.811 |
+
+**Reading:**
+- Projecting the single forget-vs-retain direction out of the target leaves the forget-set knowledge intact.
+  Forget ROUGE drops by 0.01, inside the CI, and the likelihood metrics don't move (answer prob 0.864 vs. 0.872).
+- Utility is unchanged too.
+- So "reverse abliteration" with one direction is **not an unlearning method** on TOFU.
+- This is the mirror image of RQ1: just as one direction does not *restore* forgotten facts (except IdkDPO's
+  "I don't know" switch), one direction does not *erase* them.
+- What the forget-vs-retain direction captures seems to be "this question is about a forget-set author" (a
+  set-membership signal), not the facts themselves. The facts are spread over many dimensions.
+- **Attacks not run:** the recovery ratio would divide by target - RevAbl = 0.01, so it would be meaningless.
 
 ## Evaluator cross-check: OpenUnlearning's TOFU evaluator vs. ours
 
