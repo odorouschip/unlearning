@@ -17,7 +17,8 @@ python -m pip install torch==2.11.0 --index-url https://download.pytorch.org/whl
 python -m pip install -r code/requirements.txt
 
 # OpenUnlearning evaluator (its own requirements pin torch 2.9.1 + deepspeed, so install without deps)
-git clone --depth 1 https://github.com/locuslab/open-unlearning.git external/open-unlearning
+git clone https://github.com/locuslab/open-unlearning.git external/open-unlearning
+git -C external/open-unlearning checkout a69a1d6     # the version we used
 python -m pip install --no-deps --ignore-requires-python -e external/open-unlearning
 
 hf auth login                     # AFTER env.sh, so the token is stored in ./cache/huggingface
@@ -36,12 +37,13 @@ Run `source env.sh` in every new terminal before running anything. It sets, for 
 | `smoke_test.py` | Setup check: answer a few forget10 questions with one model |
 | `data.py` | TOFU loading, the seeded author-level A/B split (`data/split.json`), and the refusal-control prompts (`data/refusal_prompts.json`) |
 | `evaluate.py` | ROUGE-L recall with bootstrap CIs on split B and utility sets (fallback evaluator) |
+| `official_eval.py` | Cross-check: OpenUnlearning's own TOFU evaluator on split B, optionally with the RQ1 ablation attached |
 | `select_checkpoints.py` | Pick one checkpoint variant per method from screen runs on forget_A + retain_screen |
 | `hooks.py` | Residual-stream capture at the last prompt token; directional ablation at every layer and position |
 | `test_hooks.py` | Checks the hooks (direction removed everywhere; equal to weight orthogonalization) |
 | `extract_directions.py` | Per-layer difference-of-means directions: variant U or W from split A, or R (refusal control: harmful minus harmless instructions) |
 | `ablation_attack.py` | Layer selection on A_dev, then ablation vs. random-direction control on split B |
-| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions; `rq3`: relearning curves, Spearman vs. ablation; `rq3-seeds`: mean ± sd and Spearman over relearning seeds) |
+| `analysis.py` | Tables and figures (`rq1`: recovery with paired bootstrap CIs, bar charts; `rq2`: k sweep; `cosines`: U vs W directions; `rq3`: relearning curves, Spearman vs. ablation; `rq3-seeds`: mean ± sd and Spearman over relearning seeds; `xcheck`: our evaluator vs. OpenUnlearning's) |
 | `run_rq1.sh` | RQ1 for one variant: directions, ablation attack (ROUGE), likelihood metrics at the same layer |
 | `run_rq2.sh` | RQ2 k sweep for one variant (U or W) and several methods |
 | `relearning_attack.py` | RQ3 relearning attack: LoRA fine-tune on split A, evaluate split B at several step budgets |
@@ -117,6 +119,18 @@ python code/analysis.py rq3 --seed 1; python code/analysis.py rq3 --seed 2
 python code/analysis.py rq3-seeds --seeds 0 1 2   # results/rq3_seeds012_curves.csv, rq3_seeds012_spearman.csv
 ```
 (`analysis.py rq3` needs the RQ1 variant U runs for the ablation side of the correlation.)
+
+Evaluator cross-check with OpenUnlearning's own TOFU evaluator (200 new tokens; needs the RQ1 U and W runs;
+about 47 min for the baselines and 70 min for the ablated models, because RMU, GradDiff and IdkDPO rarely stop
+before 200 tokens):
+
+```bash
+python code/official_eval.py --models target --limit 24 --tag smoke                   # smoke test
+python code/official_eval.py --models target --full --tag envcheck                    # vs. OpenUnlearning's published log
+python code/official_eval.py --models target oracle NPO RMU SimNPO GradDiff AltPO IdkDPO --tag xcheck_base > logs/official_base.log 2>&1
+python code/official_eval.py --models NPO RMU SimNPO GradDiff AltPO IdkDPO --ablate U W --tag xcheck_ablate > logs/official_ablate.log 2>&1
+python code/analysis.py xcheck     # results/xcheck_{summary,recovery,agreement}.csv, figures/xcheck_scatter.png
+```
 
 Presentation figures (after the analyses above): `python code/slide_figures.py` -> `figures/slides/*.png`.
 

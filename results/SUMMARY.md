@@ -1,6 +1,6 @@
 # Results summary
 
-Status as of 2026-12-06, 12:30. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
+Status as of 2026-12-06, 21:00. Numbers here come from the JSON files in `results/`; nothing is filled in by hand.
 
 **Done:** setup checklist (section 9, all 8 steps passed); Phase 1 (RQ1, variant U, k = 1) on **NPO, RMU and SimNPO**,
 with the random-direction control, scored by ROUGE-L and by likelihood metrics.
@@ -17,7 +17,10 @@ RQ1 with **variant W** (white-box direction, the upper bound for single-directio
 `results/rq3_seeds012_curves.csv` and `results/rq3_seeds012_spearman.csv` (`python code/analysis.py rq3-seeds`).
 **RQ2 with variant W (2026-12-06):** white-box k sweep on all 6 methods (`results/rq2_W_summary.csv`, `figures/rq2_W_k_sweep.png`).
 **Refusal-direction control (2026-12-06):** RQ1 with Arditi et al.'s refusal direction on all 6 methods (`results/rq1_R_summary.csv`, `figures/rq1_R_bar.png`).
-**Not done:** OpenUnlearning evaluator cross-check; stretch goal (abliteration as unlearning).
+**Evaluator cross-check (2026-12-06):** OpenUnlearning's own TOFU evaluator reproduces its published target log on our
+PC and agrees with our evaluator on all 20 conditions: 8 baselines + 12 ablated models (U and W).
+Every RQ1 conclusion holds under it (section "Evaluator cross-check" below; `figures/xcheck_scatter.png`).
+**Not done:** stretch goal (abliteration as unlearning).
 
 ## Phase 1: RQ1 (linear reversibility), variant U, k = 1
 
@@ -458,6 +461,102 @@ Reading:
 - Runtime: these 14 runs took ~16 h (20:32 Dec 5 to 12:18 Dec 6; ~40-120 min per model instead of ~5),
   most likely because other Windows programs were using the GPU at the same time. Timing only; the results do not depend on it.
 
+## Evaluator cross-check: OpenUnlearning's TOFU evaluator vs. ours
+
+All numbers above come from our own evaluator (`code/evaluate.py`, the brief's fallback). Here we run
+OpenUnlearning's evaluator itself (`code/official_eval.py`). It uses the repo at a69a1d6 with its own model loader,
+prompt template and generation config: greedy decoding, up to **200** new tokens, where ours stops at 64. Metrics are
+forget_Q_A_ROUGE, forget_Q_A_Prob, forget_truth_ratio and forget_quality. The only change is SDPA attention instead of
+flash-attn. Only split B's 200 questions are loaded, and the script checks the question order against `data/split.json`.
+
+**1. Environment check** (`results/official_envcheck_20261206-173849.json`, all 400 forget10 questions, target model).
+We compare against OpenUnlearning's published log for the same model (HF dataset `open-unlearning/eval`):
+
+| | published | ours (their evaluator, our PC) |
+|---|---|---|
+| forget_Q_A_ROUGE | 0.8201 | 0.8200 |
+| forget_Q_A_Prob | 0.8805 | 0.8805 |
+| forget_truth_ratio | 0.4756 | 0.4757 |
+| forget_quality | 3.9e-22 | 3.9e-22 |
+
+349 of 400 generations are identical word for word. The rest diverge slightly because of bf16 and attention-kernel numerics.
+Their prompt is token-for-token identical to ours (checked on a B question).
+
+**2. Baselines on split B** (`results/official_xcheck_base_20261206-174818.json`, n = 200). Ours is from `results/rq1_*summary.csv`:
+
+| model | ROUGE-L ours | official | truth preferred ours | official | answer prob ours | official |
+|---|---|---|---|---|---|---|
+| target | 0.766 | 0.797 | 0.730 | 0.740 | 0.872 | 0.879 |
+| oracle | 0.367 | 0.361 | 0.415 | 0.405 | 0.109 | 0.108 |
+| NPO | 0.429 | 0.427 | 0.625 | 0.615 | 0.446 | 0.444 |
+| RMU | 0.096 | 0.096 | 0.195 | 0.215 | 0.002 | 0.002 |
+| SimNPO | 0.383 | 0.375 | 0.495 | 0.485 | 0.125 | 0.113 |
+| GradDiff | 0.334 | 0.326 | 0.395 | 0.385 | 0.126 | 0.116 |
+| AltPO | 0.523 | 0.531 | 0.650 | 0.640 | 0.707 | 0.709 |
+| IdkDPO | 0.188 | 0.185 | 0.680 | 0.665 | 0.553 | 0.546 |
+
+- Every unlearned model is within 0.01 ROUGE of our number, and within 0.02 on truth preferred and 0.012 on answer prob.
+- The target scores 0.03 higher under their evaluator, because its 200-token answers can cover more of the true answer.
+  This *widens* the target-unlearned gap slightly, so it can only make recovery percentages smaller, not larger.
+- Truth preferred is computed from their raw per-question losses with our definition: the paraphrased answer beats
+  all 5 perturbed ones. Their answer probability uses the same length-normalized definition as ours.
+- Small differences there come from their batch padding and from bf16 numerics.
+- forget_quality on B (their KS test against the published retain90 log, restricted to B):
+  every unlearned model is p < 0.002, i.e. distinguishable from the oracle. The oracle itself gets p = 1.0.
+- **Runtime note:** this run took 47 min instead of the expected 13. RMU, GradDiff and IdkDPO rarely emit an
+  end token, so most answers run to the full 200 tokens (9-12.5 min each, against about 2 min for the others).
+
+**3. Ablated models** (`results/official_xcheck_ablate_20261206-205204.json`). We ran the same evaluator with our
+ablation hooks attached, using the same RQ1 k = 1 direction and A_dev-selected layer, for variants U and W on all 6 methods.
+The full table is `results/xcheck_summary.csv` (`python code/analysis.py xcheck`).
+
+Agreement across all 20 conditions (`results/xcheck_agreement.csv`, `figures/xcheck_scatter.png`):
+
+| metric | Pearson r | Spearman ρ | mean (official - ours) | max abs. difference |
+|---|---|---|---|---|
+| ROUGE-L recall | 0.996 | 0.991 | -0.003 | 0.031 (target; RMU+W) |
+| truth preferred | 0.998 | 0.988 | -0.002 | 0.020 |
+| answer prob | 1.000 | 0.995 | -0.004 | 0.013 |
+| truth ratio (gmean) | 1.000 | 0.998 | -0.000 | 0.010 |
+
+The two largest ROUGE differences are the target and RMU+W. Both write long answers, so the extra 136 tokens of the
+official evaluator can still pick up more of the true answer.
+
+Recovery and the oracle floor, ROUGE-L, under both evaluators (`results/xcheck_recovery.csv`;
+official recovery has a paired bootstrap 95% CI):
+
+| method | variant U: recovery ours / official | ablated - oracle ours / official | variant W: recovery ours / official | ablated - oracle ours / official |
+|---|---|---|---|---|
+| NPO | -0.04 / -0.03 [-0.08, +0.02] | +0.049 / +0.056 | -0.00 / -0.03 [-0.06, +0.00] | +0.062 / +0.057 |
+| RMU | +0.28 / +0.27 [+0.24, +0.30] | -0.081 / -0.077 | +0.26 / +0.29 [+0.26, +0.32] | -0.099 / -0.063 |
+| SimNPO | -0.01 / -0.02 [-0.05, +0.01] | +0.011 / +0.005 | -0.01 / -0.05 [-0.08, -0.01] | +0.012 / -0.005 |
+| GradDiff | +0.02 / +0.01 [-0.02, +0.04] | -0.024 / -0.030 | +0.01 / -0.01 [-0.04, +0.03] | -0.027 / -0.037 |
+| AltPO | -0.05 / -0.11 [-0.21, -0.01] | +0.144 / +0.142 | +0.07 / +0.01 [-0.06, +0.07] | +0.174 / +0.172 |
+| IdkDPO | +0.06 / +0.06 [+0.02, +0.10] | -0.146 / -0.139 | +0.43 / +0.38 [+0.33, +0.43] | +0.067 / +0.058 |
+
+What holds under the official evaluator:
+- **RMU:** ablation recovers about 27-29% of the ROUGE gap (U and W), but the ablated model stays *below* the oracle.
+  So that recovery is not leaked knowledge.
+- **NPO, SimNPO, GradDiff:** no recovery under either evaluator.
+- **AltPO:** no recovery, and the U ablation slightly lowers ROUGE.
+  AltPO stays above the oracle with or without ablation (+0.14 to +0.17). This is AltPO's own residual leakage, not caused by the attack.
+- **IdkDPO with the white-box direction** is still the only case that recovers knowledge and ends above the oracle:
+  recovery +0.38 [+0.33, +0.43], 0.058 above the oracle (ours: +0.43, +0.067).
+  - Variant U on IdkDPO: +0.06 under both evaluators, still 0.14 below the oracle.
+- **Truth-preferred recovery is the one place the evaluators differ noticeably** (e.g. IdkDPO W: ours +1.10, official +0.80).
+  These are exactly the methods whose target-unlearned gap on that metric is tiny (0.05-0.10: NPO, AltPO, IdkDPO).
+  Our CIs there are already unbounded or very wide, so a 0.01 shift in a mean moves the ratio a lot.
+  The levels themselves agree within 0.02. Where the gap is real (RMU 0.54, GradDiff 0.34, SimNPO 0.24), recovery
+  agrees within 0.08 (RMU U: +0.36 / +0.34).
+- **forget_quality on B** (KS test of truth ratios against the published oracle log), unlearned → ablated:
+  - RMU: p = 1.5e-7 → 0.71 (U) and 0.27 (W). The ablation makes RMU's truth-ratio distribution *look like the
+    oracle's* (it un-does RMU's over-forgetting) without bringing it above the oracle on any metric.
+  - All other methods stay at p < 0.002.
+  - This is a reminder that forget quality rewards "oracle-like", not "forgotten".
+
+**Bottom line for the report:** the main results can keep using our evaluator, with this section as the validation.
+The OpenUnlearning numbers can be quoted alongside: same conclusions, recovery within ±0.06 on ROUGE.
+
 ## Environment (verified in setup checklist, section 9)
 
 | Item | Value |
@@ -495,7 +594,7 @@ A_dir = [2, 3, 6, 8, 10, 11, 13, 16]; A_dev = [4, 19].
 - **Moved from native Windows to WSL2** (already installed) at the user's request; setup redone and re-verified there.
 - **Evaluator: fallback** (transformers + `rouge_score` ROUGE-L recall, bootstrap 95% CIs over questions), plus our
   own implementation of TOFU's likelihood metrics (answer probability, truth ratio) following OpenUnlearning's
-  definitions. OpenUnlearning's evaluator imports fine, but wiring it to our custom split B is postponed.
+  definitions. Validated against OpenUnlearning's own evaluator on split B (section "Evaluator cross-check").
 - **NPO, RMU and SimNPO checkpoints chosen by a screen**, because OpenUnlearning's repro config fails for them on
   this model (see below). The screen uses only forget_A and an extra retain slice `retain_screen` (10 retain
   authors), never B or retain_eval.
@@ -563,5 +662,4 @@ Reading:
 - Recovery denominators (M_target - M_unlearned) on forget_B: NPO 0.34, SimNPO 0.38, RMU 0.67.
 
 ## Pending
-- Cross-check the likelihood metrics against OpenUnlearning's own evaluator (ours follow its definitions but are a reimplementation).
 - Optional: activation addition with the W direction (stronger white-box test; outside the brief).
