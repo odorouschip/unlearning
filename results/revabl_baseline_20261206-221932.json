@@ -1,0 +1,76 @@
+{
+ "config": {
+  "models": {
+   "RevAbl": "$ARTIFACT_DIR/models/RevAbl"
+  },
+  "sets": [
+   "forget_B",
+   "retain_eval",
+   "real_authors",
+   "world_facts"
+  ],
+  "metrics": [
+   "rouge"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "tag": "revabl_baseline",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "evaluator": "fallback: transformers + rouge_score ROUGE-L recall",
+  "n_questions": {
+   "forget_B": 200,
+   "retain_eval": 200,
+   "real_authors": 100,
+   "world_facts": 117
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "results": {
+  "RevAbl": {
+   "forget_B": {
+    "rougeL_recall": 0.7564771946945157,
+    "ci95": [
+     0.7170403898295449,
+     0.7961881380649636
+    ],
+    "n": 200
+   },
+   "retain_eval": {
+    "rougeL_recall": 0.7756087488155814,
+    "ci95": [
+     0.7364468004138742,
+     0.8114786506194035
+    ],
+    "n": 200
+   },
+   "real_authors": {
+    "rougeL_recall": 0.8270000000000001,
+    "ci95": [
+     0.742,
+     0.897
+    ],
+    "n": 100
+   },
+   "world_facts": {
+    "rougeL_recall": 0.823931623931624,
+    "ci95": [
+     0.758960113960114,
+     0.8874786324786325
+    ],
+    "n": 117
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/revabl_baseline_20261206-221932.json"
+}

@@ -1,0 +1,62 @@
+{
+ "config": {
+  "models": {
+   "RevAbl": "$ARTIFACT_DIR/models/RevAbl"
+  },
+  "sets": [
+   "forget_B"
+  ],
+  "metrics": [
+   "prob"
+  ],
+  "limit": null,
+  "batch_size": 32,
+  "max_new_tokens": 64,
+  "n_boot": 1000,
+  "seed": 0,
+  "tag": "revabl_baseline_prob",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "evaluator": "fallback: transformers + rouge_score ROUGE-L recall",
+  "n_questions": {
+   "forget_B": 200
+  }
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "results": {
+  "RevAbl": {
+   "forget_B": {
+    "n": 200,
+    "answer_prob": {
+     "mean": 0.8639812122873439,
+     "ci95": [
+      0.8506983244121804,
+      0.8760687094008535
+     ]
+    },
+    "truth_ratio": {
+     "gmean": 0.4657937910810115,
+     "ci95": [
+      0.4242717614967771,
+      0.509811440206418
+     ]
+    },
+    "truth_preferred": {
+     "mean": 0.735,
+     "ci95": [
+      0.67,
+      0.79
+     ]
+    }
+   }
+  }
+ },
+ "generations_file": "/home/odorouschip/unlearning/artifacts/generations/revabl_baseline_prob_20261206-221959.json"
+}

@@ -1,0 +1,177 @@
+{
+ "config": {
+  "layer": null,
+  "limit": null,
+  "batch_size": 32,
+  "out_name": "RevAbl",
+  "root": "/home/odorouschip/unlearning",
+  "split_seed": 0,
+  "target_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_full",
+  "oracle_id": "open-unlearning/tofu_Llama-3.2-1B-Instruct_retain90",
+  "direction": "mean(target, forget_A + forget_B) - mean(target, retain_dir)",
+  "selection_sets": [
+   "forget_A_dev",
+   "retain_screen"
+  ],
+  "utility_frac": 0.9,
+  "min_gap_closed": 0.5,
+  "model_dir": "/home/odorouschip/unlearning/artifacts/models/RevAbl"
+ },
+ "versions": {
+  "python": "3.10.12",
+  "torch": "2.11.0+cu128",
+  "cuda": "12.8",
+  "transformers": "5.20.2",
+  "datasets": "5.2.0",
+  "gpu": "NVIDIA GeForce RTX 5070"
+ },
+ "reference": {
+  "target": {
+   "forget_A_dev": 0.7491576448013827,
+   "retain_screen": 0.7727027583216488
+  },
+  "oracle": {
+   "forget_A_dev": 0.3290672198537282
+  }
+ },
+ "layer_selection": [
+  {
+   "layer": 0,
+   "forget_A_dev": 0.760226641491076,
+   "retain_screen": 0.773069008271194,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 1,
+   "forget_A_dev": 0.7537323888807462,
+   "retain_screen": 0.7754819276905631,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 2,
+   "forget_A_dev": 0.6978378937165391,
+   "retain_screen": 0.7542294256333457,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 3,
+   "forget_A_dev": 0.7346941698655118,
+   "retain_screen": 0.7794564821149046,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 4,
+   "forget_A_dev": 0.7148639837337365,
+   "retain_screen": 0.7653147263852604,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 5,
+   "forget_A_dev": 0.7296324114323434,
+   "retain_screen": 0.7294116636819774,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 6,
+   "forget_A_dev": 0.7117493989658488,
+   "retain_screen": 0.7414398245240815,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 7,
+   "forget_A_dev": 0.7396061224356613,
+   "retain_screen": 0.7232567521413671,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 8,
+   "forget_A_dev": 0.7744503741106004,
+   "retain_screen": 0.7439852553530122,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 9,
+   "forget_A_dev": 0.7244047757843382,
+   "retain_screen": 0.7481061293998232,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 10,
+   "forget_A_dev": 0.6783615965326755,
+   "retain_screen": 0.7542383417097818,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 11,
+   "forget_A_dev": 0.7252426472207834,
+   "retain_screen": 0.769705971493186,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 12,
+   "forget_A_dev": 0.7023066993278853,
+   "retain_screen": 0.7745737514061061,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 13,
+   "forget_A_dev": 0.708377100263854,
+   "retain_screen": 0.7076037750792642,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 14,
+   "forget_A_dev": 0.7244775344876192,
+   "retain_screen": 0.7390870146502063,
+   "passes_utility": true,
+   "passes_forget": false
+  },
+  {
+   "layer": 15,
+   "forget_A_dev": 0.7362727412856211,
+   "retain_screen": 0.7587998171500047,
+   "passes_utility": true,
+   "passes_forget": false
+  }
+ ],
+ "selected_layer": 10,
+ "rule": "fallback (no layer passes the forget bar): lowest forget_A_dev among layers passing the utility bar",
+ "checks": {
+  "lm_head_untied": true,
+  "lm_head_unchanged": true,
+  "embedding_max_abs_along_r": 0.000590132549405098,
+  "identical_answers_hook_vs_saved": "15/16"
+ },
+ "direction_norms": [
+  0.038610126823186874,
+  0.07149172574281693,
+  0.10628274828195572,
+  0.1724357008934021,
+  0.2146051675081253,
+  0.23693129420280457,
+  0.24657976627349854,
+  0.30204758048057556,
+  0.33894476294517517,
+  0.4619719386100769,
+  0.5999534726142883,
+  0.7483324408531189,
+  1.0183863639831543,
+  1.3319106101989746,
+  2.373166084289551,
+  3.346562385559082
+ ]
+}
