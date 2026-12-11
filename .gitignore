@@ -1,4 +1,5 @@
 CLAUDE.md
+cmds.txt
 
 # Isolated environment, caches and large intermediates (see CLAUDE.md section 5)
 .venv/
