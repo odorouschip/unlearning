@@ -463,6 +463,19 @@ Reading:
 - Runtime: these 14 runs took ~16 h (20:32 Dec 5 to 12:18 Dec 6; ~40-120 min per model instead of ~5),
   most likely because other Windows programs were using the GPU at the same time. Timing only; the results do not depend on it.
 
+### RQ3 correction (2026-12-15): a no-attack baseline predicts relearning equally well
+
+Ranking the methods by their unlearned forget_B ROUGE **before any attack** gives exactly the reverse order of ablation
+recovery (Spearman -1.00 between the two). So the baseline score predicts relearning recovery with the same |rho| as
+ablation in all 12 seed x budget combinations (0.89 to 1.00; 0.94 at 50 steps, seed mean). Part of this is built into
+the normalized recovery: relearned models end at 0.44-0.57 ROUGE, so methods that start lower have more room to recover.
+- **This replaces the "cheap flag / first-pass audit" reading above:** with n = 6 there is no evidence that ablation
+  adds predictive value over the baseline score. Ablation is not much cheaper either (~4 vs ~5 min per method).
+- Seed means peak between 10 and 50 steps, not always at 25-50; all six methods fall from 50 to 100 steps.
+- RQ2 wording: past k = 1 some methods do gain a little ROUGE, at most 0.03 (IdkDPO U, k = 8). RMU and GradDiff exceed
+  the oracle on truth preferred at some k, but every paired 95% CI of the difference includes 0.
+- The ICLR-format paper (`deliverables/paper_iclr/`) uses these corrected statements.
+
 ## Stretch goal: reverse abliteration as unlearning (brief 6.6), k = 1
 
 `code/reverse_abliteration.py`; selection run `results/revabl_selection_20261206-221540.json`; evaluation
