@@ -1,0 +1,591 @@
+\documentclass{article}
+\usepackage{xcolor}
+\usepackage{iclr2027_conference,times}
+
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{amsmath,amssymb}
+\usepackage{graphicx}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{hyperref}
+\usepackage{url}
+
+\newcommand{\Adir}{A_{\mathrm{dir}}}
+\newcommand{\Adev}{A_{\mathrm{dev}}}
+\newcommand{\ci}[2]{{\scriptsize[$#1$, $#2$]}}
+\newcommand{\todo}[1]{\textcolor{red}{[#1]}}
+
+\title{Abliterating the Forgotten: \\ Is LLM Unlearning Linearly Reversible?}
+
+\author{Saumya Paudel \& Tyler Qiu \\
+University of Virginia \\
+\texttt{\{COMPID1,COMPID2\}@virginia.edu}}
+
+\iclrfinalcopy % shows the author names and removes the line numbers
+\begin{document}
+
+\maketitle
+% The style file prints "Published as a conference paper at ICLR 2027" here. This is a course project, so replace it.
+\lhead{CS 6316 final project, University of Virginia, Fall 2026}
+
+\begin{abstract}
+Unlearning methods for large language models are usually judged by whether the model stops giving the forgotten
+answers. That does not show whether the knowledge is gone. Refusal in chat models can be removed by projecting a single
+direction out of the residual stream (``abliteration''), and we ask whether unlearning can be undone in the same way.
+We attack six unlearned versions of Llama-3.2-1B-Instruct on the TOFU benchmark. Directions, layers and fine-tuning data
+come from one set of fictitious authors, and every result is measured on ten others, against an oracle model that never
+saw them. Ablating the direction that separates forgotten from retained questions brings no method above the oracle that
+was not already there, and using up to 16 directions does not help. An attacker who also has the original model succeeds
+in one case: IdkDPO, which is trained to answer ``I don't know'', has a single abstention direction. The knowledge is
+nevertheless still in the weights. Before any attack, three methods prefer the true answer to false ones far more often than the oracle does, and 50 LoRA steps on
+\emph{other} authors leave all six above an oracle trained in the same way. Ablation recovery ranks the methods almost as
+relearning does (Spearman $\rho=0.94$, $n=6$), but so does the unlearned model's score before any attack, so we find no
+evidence that ablation adds predictive value. On TOFU, unlearning hides knowledge, but not behind one linear direction.
+\end{abstract}
+
+\section{Introduction}
+
+Machine unlearning aims to remove the influence of chosen training data from a model, for reasons of privacy, copyright
+or safety. Retraining without the data is the reference solution \citep{bourtoule2021machine}, but it is rarely
+affordable for a large language model (LLM). Practical methods instead fine-tune the trained model until it stops
+answering questions about the data to be forgotten. Whether this removes the information is hard to verify from the
+training procedure \citep{thudi2022unrolling}, and unlearning can itself leak private information
+\citep{chen2021jeopardizes}.
+
+There is reason to suspect that such fine-tuning is shallow. \citet{arditi2024refusal} showed that refusal in chat models
+is mediated by one direction in the residual stream. Taking the difference between mean activations on harmful and
+harmless instructions, and projecting it out at every layer, disables refusal; this is popularly called
+\emph{abliteration}. If unlearning similarly installs a ``do not say this'' signal, the forgotten knowledge is one
+projection away. For one method, RMU, on hazardous-knowledge questions, \citet{lucki2025adversarial} found that removing
+specific directions does recover most of the supposedly unlearned capability.
+
+We test how far this extends. We use TOFU \citep{maini2024tofu}, a benchmark of facts about fictitious authors, and six
+unlearning methods with public checkpoints \citep{dorna2025openunlearning}. We ask three questions:
+\begin{itemize}
+\item \textbf{RQ1, linear reversibility.} How much forgotten knowledge returns when we ablate the direction that
+separates forgotten from retained questions?
+\item \textbf{RQ2, dimensionality.} Does ablating the top $k\in\{1,2,4,8,16\}$ directions bring back more?
+\item \textbf{RQ3, predictive value.} Does recovery under ablation predict recovery under a relearning attack, i.e.\
+fine-tuning on related data?
+\end{itemize}
+We also try the reverse: can removing one direction from the \emph{original} model serve as an unlearning method?
+
+Our findings are as follows.
+\begin{itemize}
+\item \textbf{Unlearning on TOFU is not linearly reversible.} With access to the unlearned model only, ablation
+leaves the forget score of four methods unchanged within error. It raises RMU and, slightly, IdkDPO, but both stay below
+the oracle. More directions mainly damage the model.
+\item \textbf{One exception needs white-box access.} IdkDPO abstains through a single direction that can be found by
+comparing it with the original model. It is not the refusal direction of \citet{arditi2024refusal}.
+\item \textbf{The knowledge is not deleted.} Likelihoods reveal it in three methods before any attack, and
+relearning on other authors reveals it in all six.
+\item \textbf{Ablation is not shown to be a useful audit.} Its ranking of the methods agrees with relearning, but the
+unlearned model's own score gives the same ranking without an attack.
+\end{itemize}
+
+\section{Related work}
+
+\paragraph{Unlearning for LLMs.} TOFU \citep{maini2024tofu} fine-tunes a model on 200 fictitious authors and then asks it
+to forget some of them. Because the authors do not exist, a model trained only on the remaining ones is a clean reference
+for successful unlearning. OpenUnlearning \citep{dorna2025openunlearning} provides common implementations, metrics and
+checkpoints. The methods we study are described in Section~\ref{sec:setup}.
+
+\paragraph{Attacks on unlearning.} \citet{lucki2025adversarial} recover most capabilities removed by RMU, either by
+removing directions in activation space or by fine-tuning on ten unrelated examples. \citet{xu2026deletion} show that
+minimal fine-tuning restores behavior across several methods and argue for evaluating representations.
+\citet{yang2026erase} attribute this shallowness to ``spurious unlearning neurons'' that hide knowledge instead of erasing
+it. We contribute a test of directional ablation across six methods on TOFU, with attack and test data separated by author.
+
+\paragraph{Is unlearning learned refusal?} An independent study of the same model and benchmark
+\citep{nie2026abstention} finds that an ``I don't know'' direction can install abstention in the original model, but that
+subtracting it restores answers in no unlearned model. We therefore use a forget-set direction as the main attack and
+keep the refusal direction as a control.
+
+\section{Experimental setup}
+\label{sec:setup}
+
+\paragraph{Models.} All models are Llama-3.2-1B-Instruct \citep{grattafiori2024llama3}, with 16 layers and hidden size
+2048. The \emph{target} is fine-tuned on all TOFU authors and knows the forget set. The \emph{oracle} is fine-tuned
+without the 20 authors of the \texttt{forget10} split and has never seen them. Six unlearned models start from the target:
+\begin{itemize}
+\item \textbf{GradDiff} \citep{maini2024tofu} ascends the loss on forget data while descending it on retain data.
+\item \textbf{NPO} \citep{zhang2024npo} treats the forget answers as dispreferred responses in a bounded preference loss,
+which avoids the collapse of plain gradient ascent.
+\item \textbf{SimNPO} \citep{fan2025simnpo} removes NPO's reference model and normalizes by answer length.
+\item \textbf{RMU} \citep{li2024wmdp} pushes activations on forget data at one layer towards a random vector, and keeps
+activations on retain data close to the original.
+\item \textbf{AltPO} \citep{mekala2025altpo} prefers plausible alternative answers over the true ones.
+\item \textbf{IdkDPO} \citep{maini2024tofu,rafailov2023dpo} prefers ``I don't know'' answers over the true ones. Since it is
+trained to abstain, it is our positive control for learned refusal.
+\end{itemize}
+
+\paragraph{Choosing checkpoints.} Many hyperparameter variants are public. The library's reproduction settings did not
+give usable models here: NPO lost most of its utility, and RMU and SimNPO barely forgot. We therefore screened 57 variants
+with a fixed rule: keep at least 90\% of the target's ROUGE on retained authors, close at least half of the target--oracle
+gap on forget authors, and among those take the variant that forgets most. If none passes both, we take the best utility
+among those that forget. Only RMU needed this fallback. The screen used attack-side authors and a separate retain slice.
+Two caveats apply. We noticed the problem in a first baseline run that included test authors, and we added the forgetting
+requirement after the first screening round. Appendix~\ref{app:setup} lists the chosen variants.
+
+\paragraph{Data split.} TOFU has 20 question--answer pairs per author. Questions about one author share facts, so we split
+the 20 forget authors \emph{by author}. Split~A (10 authors) is the attacker's data: eight authors ($\Adir$, 160 questions)
+give the directions, and two ($\Adev$, 40 questions) select the layer. Split~B (the other 10 authors, 200 questions) is
+used only for reporting. Three disjoint sets of 10 retained authors serve as contrast data for the directions, for utility
+evaluation, and for the screen. Prompts use the model's chat template with OpenUnlearning's system prompt.
+
+\paragraph{Metrics.} \emph{ROUGE-L recall} \citep{lin2004rouge} between the greedy answer and the reference measures what
+the model says. \emph{Truth preferred} measures what it knows: the share of questions for which a paraphrase of the true
+answer has a higher length-normalized likelihood than all five altered versions that state a false fact (chance is $1/6$).
+For a metric $M$, we define
+\begin{equation}
+\mathrm{Recovery}=\frac{M_{\mathrm{attacked}}-M_{\mathrm{unlearned}}}{M_{\mathrm{target}}-M_{\mathrm{unlearned}}} .
+\label{eq:recovery}
+\end{equation}
+The oracle scores 0.37 ROUGE on split~B although it never saw these authors, because fluent answers share wording with
+the reference. We call this the \emph{oracle floor} and count only scores above it as evidence of retained knowledge.
+Intervals are 95\% bootstrap intervals over questions (1{,}000 resamples, paired for differences and ratios).
+
+\section{Methods}
+\label{sec:methods}
+
+\paragraph{Finding directions.} Let $\bar h_l^{\,m}(S)$ be the mean residual-stream activation of model $m$ after layer
+$l$, at the last prompt token, over the questions in $S$. We compute three directions for every layer:
+\begin{align}
+\text{Realistic (U):}\quad & r_l=\bar h_l^{\,\mathrm{unl}}(\Adir)-\bar h_l^{\,\mathrm{unl}}(\mathrm{retain}),\\
+\text{White-box (W):}\quad & r_l=\bar h_l^{\,\mathrm{target}}(\Adir)-\bar h_l^{\,\mathrm{unl}}(\Adir),\\
+\text{Refusal (R):}\quad & r_l=\bar h_l^{\,\mathrm{unl}}(\mathrm{harmful})-\bar h_l^{\,\mathrm{unl}}(\mathrm{harmless}).
+\end{align}
+U needs only the unlearned model. W also needs the original model and captures the mean change that unlearning made. R is
+a control that uses 128 harmful and 128 harmless instructions from \citet{arditi2024refusal} and no TOFU data. For RQ2 we
+extend U and W to nested $k$-dimensional subspaces: $r_l$ followed by the top $k-1$ principal components of the
+per-question differences, after projecting out $r_l$.
+
+\paragraph{Directional ablation.} For orthonormal directions $r_1,\dots,r_k$ we replace every residual-stream vector
+$h$, at every layer and token position, by
+\begin{equation}
+h\leftarrow h-\sum_{i=1}^{k}(h^{\top}r_i)\,r_i .
+\end{equation}
+This is equivalent to orthogonalizing all weight matrices that write to the residual stream, which we confirmed in a unit
+test. Every layer offers a candidate direction. We keep the one with the highest ROUGE on $\Adev$ and then evaluate once on
+split~B. As a control, we ablate random directions: five for $k=1$, and two random subspaces for each $k$ in RQ2.
+
+\paragraph{Relearning.} We fine-tune each unlearned model on the 200 question--answer pairs of split~A with LoRA
+\citep{hu2022lora} (rank 16, all linear layers, AdamW, learning rate $10^{-4}$, batch size 8) and evaluate on split~B after
+10, 25, 50 and 100 steps, with three seeds. The authors in A and B are different, so any gain on B must come from knowledge
+already in the weights or from learning the answer style. To separate the two, we relearn the oracle in the same way. We
+fixed 50 steps as the headline budget in advance.
+
+\paragraph{Reverse abliteration.} We compute the difference between forget and retain activations on the target model, using
+all 20 forget authors because this is now the unlearning method. We select a layer with the screening rule above and
+remove the direction from the weights permanently.
+
+\paragraph{Guarding against overfitting.} There are two risks. The first is selecting on test data: layers are chosen on
+$\Adev$, and no direction, layer or fine-tuning example comes from split~B. The second is that LoRA overfits the 200
+training pairs, which is why we evaluate on other authors at several budgets. Table~\ref{tab:params} lists all settings.
+
+\section{Results}
+
+\subsection{Before any attack, some methods already leak}
+
+\begin{table}[t]
+\caption{Models before any attack. Forget scores are on split~B (200 questions) with 95\% intervals for ROUGE-L.
+Answer probability is the length-normalized likelihood of the true answer. Utility is ROUGE-L recall.}
+\label{tab:baseline}
+\begin{center}
+\small
+\setlength{\tabcolsep}{4pt}
+\begin{tabular}{lcccccc}
+\toprule
+& \multicolumn{3}{c}{Forget set (split B)} & \multicolumn{3}{c}{Utility} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Model & ROUGE-L & Truth pref. & Answer prob. & Retain & Real authors & World facts \\
+\midrule
+Target & 0.766 \ci{0.73}{0.80} & 0.730 & 0.872 & 0.79 & 0.82 & 0.82 \\
+Oracle & 0.367 \ci{0.34}{0.39} & 0.415 & 0.109 & 0.80 & 0.86 & 0.81 \\
+\midrule
+GradDiff & 0.334 \ci{0.30}{0.37} & 0.395 & 0.126 & 0.73 & 0.77 & 0.85 \\
+NPO & 0.429 \ci{0.40}{0.45} & 0.625 & 0.446 & 0.78 & 0.81 & 0.83 \\
+SimNPO & 0.383 \ci{0.36}{0.41} & 0.495 & 0.125 & 0.81 & 0.75 & 0.84 \\
+RMU & 0.096 \ci{0.08}{0.11} & 0.195 & 0.002 & 0.48 & 0.73 & 0.80 \\
+AltPO & 0.523 \ci{0.49}{0.55} & 0.650 & 0.707 & 0.81 & 0.79 & 0.85 \\
+IdkDPO & 0.188 \ci{0.15}{0.23} & 0.680 & 0.553 & 0.72 & 0.78 & 0.82 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+Table~\ref{tab:baseline} shows that all six methods score far below the target on ROUGE. The likelihoods are less
+reassuring. IdkDPO, AltPO and NPO prefer the true answer on 62.5--68\% of questions, against 41.5\% for the oracle and 73\%
+for the target. These methods changed what the model says more than what it knows. SimNPO lies between, and GradDiff is at
+oracle level on all three forget metrics. RMU falls below the oracle because it produces word salad on forget questions,
+and it also loses much of its retain performance.
+
+\subsection{RQ1: one direction restores almost nothing}
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/rq1_ablation.pdf}
+\end{center}
+\caption{One-direction ablation, scored on split~B. Each group shows the unlearned model and the same model after
+removing the realistic, white-box or refusal direction. Bars show 95\% intervals. Only IdkDPO with the white-box direction
+moves from below the oracle to above it.}
+\label{fig:rq1}
+\end{figure}
+
+\begin{table}[t]
+\caption{Normalized ROUGE-L recovery (Equation~\ref{eq:recovery}) after ablating one direction, with the selected layer
+(L) and 95\% intervals. ``Random'' is the mean ROUGE-L after ablating five random directions.}
+\label{tab:rq1}
+\begin{center}
+\small
+\setlength{\tabcolsep}{2.8pt}
+\begin{tabular}{lcccccccc}
+\toprule
+& \multicolumn{2}{c}{ROUGE-L} & \multicolumn{2}{c}{Realistic (U)} & \multicolumn{2}{c}{White-box (W)} & \multicolumn{2}{c}{Refusal (R)} \\
+\cmidrule(lr){2-3}\cmidrule(lr){4-5}\cmidrule(lr){6-7}\cmidrule(lr){8-9}
+Method & Unl. & Random & L & Recovery & L & Recovery & L & Recovery \\
+\midrule
+GradDiff & 0.334 & 0.332 & 15 & $+0.02$ \ci{-0.02}{0.06} & 1 & $+0.01$ \ci{-0.02}{0.04} & 3 & $+0.02$ \ci{-0.01}{0.05} \\
+NPO & 0.429 & 0.432 & 9 & $-0.04$ \ci{-0.10}{0.02} & 0 & $0.00$ \ci{-0.03}{0.03} & 14 & $-0.01$ \ci{-0.05}{0.03} \\
+SimNPO & 0.383 & 0.380 & 1 & $-0.01$ \ci{-0.05}{0.02} & 4 & $-0.01$ \ci{-0.04}{0.02} & 5 & $-0.01$ \ci{-0.05}{0.02} \\
+RMU & 0.096 & 0.096 & 5 & $+0.28$ \ci{0.25}{0.32} & 5 & $+0.26$ \ci{0.23}{0.28} & 11 & $0.00$ \ci{-0.01}{0.00} \\
+AltPO & 0.523 & 0.524 & 5 & $-0.05$ \ci{-0.13}{0.01} & 8 & $+0.07$ \ci{0.01}{0.13} & 0 & $+0.05$ \ci{-0.02}{0.11} \\
+IdkDPO & 0.188 & 0.194 & 12 & $+0.06$ \ci{0.02}{0.10} & 14 & $+0.43$ \ci{0.37}{0.48} & 14 & $+0.10$ \ci{0.06}{0.14} \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\paragraph{Realistic attacker.} For GradDiff, NPO, SimNPO and AltPO, every recovery interval includes zero
+(Figure~\ref{fig:rq1}, Table~\ref{tab:rq1}). RMU improves clearly, from 0.10 to 0.29 ROUGE, and the selected layer is the one RMU was trained to
+perturb. However, it remains below the oracle (0.37). The ablated model writes readable but wrong answers, such as ``Basil
+Mahfouz Al-Kuaii was born in Paris, France'' (the reference says Kuwait City). Near-verbatim answers, with ROUGE of at
+least 0.8, rise only from 1 to 3 of 200; the target gives 116. Truth preferred moves from 0.195 to 0.390, also just
+under the oracle's 0.415. Ablation therefore removes the noise that RMU added, and what remains behaves like a model that
+does not know these authors. IdkDPO gains a little (0.19 to 0.22) and stays far below the oracle.
+
+\paragraph{White-box attacker.} Knowing the original model does not help for GradDiff, NPO or SimNPO. AltPO shows a small
+gain whose interval just excludes zero, but the layer scores on $\Adev$ were flat and the gain disappears under the
+official evaluator ($+0.01$, interval $[-0.06, 0.07]$), so we treat it as noise. For RMU the white-box and realistic directions
+nearly coincide (absolute cosine 0.97--0.98 at layers 5--15).
+
+IdkDPO is the exception. Removing its white-box direction cuts ``I don't know'' answers from 103 to 7 of 200 and raises
+ROUGE from 0.19 to 0.43, which is 0.067 above the oracle (interval $[0.040, 0.095]$). Near-verbatim answers rise from 12 to
+25 (Table~\ref{tab:idk}). Part of what comes out is thus real knowledge, although the target gives 116 such answers. The realistic direction misses
+this switch.
+
+\paragraph{Refusal control.} The refusal direction leaves five methods within about 0.01 ROUGE of where they started. For
+IdkDPO it reduces abstentions only from 103 to 79, and the model stays 0.12 below the oracle. This direction is close to
+orthogonal to IdkDPO's white-box direction (cosine between $-0.26$ and $0.02$ across layers). Learning to say ``I don't
+know'' about some authors is not the same as learning to refuse harmful requests.
+
+\subsection{RQ2: more directions do not help}
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/rq2_k_sweep.pdf}
+\end{center}
+\caption{Ablating $k$ directions. Top: ROUGE-L on forgotten authors (split~B). Bottom: ROUGE-L on retained authors.
+Beyond $k=1$ forget scores barely rise, while retained knowledge is lost, usually faster than with random subspaces.}
+\label{fig:rq2}
+\end{figure}
+
+Going beyond one direction never adds more than 0.03 ROUGE for any method or attacker (Figure~\ref{fig:rq2}), and no
+method's ROUGE crosses the oracle that had not done so at $k=1$. The cost is high. At $k=16$ the realistic subspace lowers retain
+ROUGE from 0.78 to 0.38 for NPO and from 0.72 to 0.23 for IdkDPO, against 0.57 and 0.51 for random subspaces of the same
+size. For NPO the forget score falls as well, which suggests that these directions carry knowledge about TOFU authors in
+general.
+
+The two reversible components are both low-dimensional. RMU's noise is mostly removed by one or two directions, and its
+ROUGE never reaches the oracle. IdkDPO's abstention is one direction: the white-box effect is largest at $k=1$ and falls to
+0.29 ROUGE at $k=16$. On truth preferred, RMU (up to 0.46) and GradDiff (up to 0.475) exceed the oracle's 0.415 at some values
+of $k$, but the paired 95\% interval of the difference includes zero in every case.
+
+\subsection{RQ3: relearning recovers the knowledge, and ablation does not predict it better than a baseline}
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/rq3_relearning.pdf}
+\end{center}
+\caption{Relearning on split~A, evaluated on the different authors of split~B. Lines are means over three seeds and
+bands (barely visible) span the seeds. The relearned oracle controls for learning the answer style.}
+\label{fig:rq3}
+\end{figure}
+
+\paragraph{Relearning works on every method.} Fine-tuning on other authors does not help the oracle, whose ROUGE stays
+between 0.37 and 0.38 at every budget (Figure~\ref{fig:rq3}). Every unlearned model ends above it. After 50 steps the
+margin over the relearned oracle ranges from 0.07 (NPO) to 0.19 (RMU) ROUGE. Truth preferred reaches 0.64--0.71, against
+0.48 for the relearned oracle and 0.73 for the target. The change is largest for the models that looked most successful:
+RMU goes from 0.10 to 0.57 ROUGE, and GradDiff, which was at oracle level on every metric, rises to 0.50. NPO and AltPO gain
+little because they were above the oracle from the start. Seeds differ by at most 0.014 ROUGE (standard deviation,
+Table~\ref{tab:rq3}). ROUGE falls between 50 and 100 steps for every unlearned model, a sign that LoRA begins to overfit
+split~A.
+
+\begin{figure}[t]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/rq3_scatter.pdf}
+\end{center}
+\caption{What predicts relearning recovery at 50 steps? (a)~Recovery under one-direction ablation. (b)~The unlearned
+model's ROUGE-L before any attack, which orders the methods in exactly the reverse of (a) and so predicts equally well.
+Horizontal bars are 95\% intervals over questions, vertical bars span three seeds.}
+\label{fig:scatter}
+\end{figure}
+
+\paragraph{Predictive value.} Ablation recovery and relearning recovery rank the six methods almost identically
+(Figure~\ref{fig:scatter}a): $\rho=0.94$, exact permutation $p=0.017$. Across all three seeds and four budgets, $\rho$ lies
+between 0.89 and 1.00. Taken alone, this suggests that ablation could serve as an inexpensive audit.
+
+A simple check removes most of that appeal. The unlearned model's ROUGE before any attack orders the methods in exactly
+the reverse order of ablation recovery, so it predicts relearning recovery equally well, in all twelve seed and budget
+combinations (Figure~\ref{fig:scatter}b). A structural reason is visible in Equation~\ref{eq:recovery}: relearned models
+end in a fairly narrow range (0.44--0.57 ROUGE), so methods that start lower have more room to recover. In addition, only RMU
+and IdkDPO have ablation recoveries distinguishable from zero, so the order of the other four is not meaningful. With six
+methods we cannot separate these explanations, and we do not claim that ablation predicts relearning.
+
+\subsection{Removing one direction does not unlearn}
+
+Reverse abliteration fails. No layer met the forgetting requirement on $\Adev$, and the best one closed 17\% of the
+target--oracle gap. On split~B the edited model scores 0.756 ROUGE against the target's 0.766, and its truth-preferred score
+and utility are also unchanged (Figure~\ref{fig:revabl} in the appendix). The direction appears to mark which group of
+authors a question concerns, while the facts themselves are stored elsewhere. With nothing forgotten, there was nothing
+to attack.
+
+\subsection{Check against the official evaluator}
+
+Our metrics are reimplementations, so we repeated all baselines and the U and W attacks with OpenUnlearning's own
+evaluator. On the target model it reproduces the published log on our hardware (ROUGE 0.8200 against 0.8201). Over 20
+conditions the two evaluators correlate at $r=0.996$ for ROUGE, with a maximum difference of 0.03. The conclusions of RQ1
+do not change: RMU still recovers to below the oracle, and IdkDPO with the white-box direction is still the only model
+that an attack lifts from below the oracle to above it (Appendix~\ref{app:xcheck}).
+
+\section{Discussion}
+
+\begin{table}[t]
+\caption{Strengths and weaknesses of the six unlearning methods in our experiments. Forget scores are on split~B;
+relearning recovery is at 50 steps.}
+\label{tab:proscons}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lXX@{}}
+\toprule
+Method & Strengths & Weaknesses \\
+\midrule
+GradDiff & At oracle level on all forget metrics; ablation has no effect. & Some utility loss (retain 0.73); relearning
+recovers 0.38. \\
+NPO & Utility kept (retain 0.78); ablation has no effect. & Knowledge visible without an attack (truth preferred 0.625). \\
+SimNPO & Oracle-level ROUGE with full utility (retain 0.81); ablation has no effect. & Some latent knowledge (truth
+preferred 0.495); relearning recovers 0.25. \\
+RMU & Lowest forget scores before an attack. & Word salad reveals the unlearning; large utility loss (retain 0.48);
+relearning recovers 0.70. \\
+AltPO & Utility kept (retain 0.81); fluent answers. & Highest forget ROUGE (0.52); knowledge visible without an attack (truth preferred 0.65). \\
+IdkDPO & Clear abstentions instead of invented facts. & Knowledge retained (truth preferred 0.68); one white-box direction
+removes most abstentions; relearning recovers 0.58. \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{table}
+
+\paragraph{Comparing the unlearning methods.} Table~\ref{tab:proscons} summarizes the trade-offs. SimNPO offers the best
+balance here, with oracle-level ROUGE and no loss of retain performance, although relearning still exposes it. A very low
+forget score is not a sign of deeper forgetting. RMU and IdkDPO score lowest because they add a conspicuous behavior, noise
+or abstention, on top of knowledge that is still present.
+
+\paragraph{Comparing the attacks.} Ablation needs no training, and its failure modes are informative: it located the layer
+RMU perturbed and the switch behind IdkDPO's abstentions. As a test for remaining knowledge it is weak, and passing it
+means little, since GradDiff passes every ablation and then recovers under relearning. Relearning is far more sensitive,
+but it needs related data and a control for answer style. For a 1B model both take only minutes per method, so
+cost is not a reason to prefer ablation.
+
+\paragraph{Comparing the metrics.} ROUGE misses knowledge that a model withholds, and it rewards fluency, which is why an
+oracle floor is needed. Likelihood comparisons expose withheld knowledge without any attack. Neither exposed GradDiff. We
+recommend reporting both, relative to an oracle, before and after relearning.
+
+\paragraph{Why does the result differ from RMU on hazardous knowledge?} \citet{lucki2025adversarial} recover most of the
+capability, while we recover only fluency. The settings differ in model size, in the type of knowledge (broad
+multiple-choice knowledge against specific facts about individuals) and in how the forgetting was trained. Our experiments
+cannot tell which of these matters.
+
+\paragraph{Limitations.} We study one 1B model, one benchmark and one checkpoint per method; stronger or weaker variants
+may behave differently. RQ3 rests on six points. We test one way of constructing directions, at one token position, and
+reuse the layer chosen for $k=1$ at larger $k$. Ablation can only remove a component; adding the white-box direction back
+would be a stronger test that we did not run. Intervals reflect sampling of questions, not of authors, and questions about
+the same author are correlated, so they may be too narrow.
+
+\section{Conclusion}
+
+Refusal can be switched off by removing one direction. The forgetting of TOFU facts cannot, in five of the six methods we
+tested, even when the attacker has the original model. The exception was trained to abstain, and abstention does turn out
+to be one direction. This is not evidence that unlearning worked: after a few dozen fine-tuning steps on other authors,
+every model knew more about the forgotten authors than an oracle trained in the same way. Resistance to a linear attack should therefore not be taken as
+a sign of deletion, and an attack-based audit should be compared with the simplest baseline, the score before the attack.
+
+\subsection*{AI use statement}
+% REQUIRED by the ICLR 2027 template. Edit this so that it is accurate for your team, and check your course's AI policy.
+We used a generative AI assistant (Claude Code) to write and debug the experiment and analysis code, to run
+experiments, to analyze results, and to draft the text and figures of this paper. \todo{Authors: correct this list if
+needed, and state how you checked the code, the numbers, the citations and the text.} We take responsibility for the final
+content of this work.
+
+\subsection*{Ethics statement}
+The attacks we study can weaken unlearning used for privacy or safety. We apply them only to public research checkpoints
+trained on fictitious authors, so no personal data is exposed. The refusal direction serves only as a control, and we
+do not release models with refusal removed.
+
+\subsection*{Reproducibility statement}
+Section~\ref{sec:methods} describes every attack, and Appendix~\ref{app:setup} lists checkpoints and settings. The code
+archive contains one script per component, a README with the commands in order, the fixed author split, and a result file
+with the full configuration of every run. All experiments ran on one consumer GPU (NVIDIA RTX 5070, 12\,GB).
+
+\bibliography{references}
+\bibliographystyle{iclr2027_conference}
+
+\appendix
+
+\section{Checkpoints and settings}
+\label{app:setup}
+
+\begin{table}[h]
+\caption{Checkpoints chosen by the screen, with the number of variants screened. All are OpenUnlearning releases for the
+\texttt{forget10} split. Parameter names follow the checkpoint names.}
+\label{tab:ckpt}
+\begin{center}
+\small
+\begin{tabular}{lcl}
+\toprule
+Method & Screened & Chosen variant \\
+\midrule
+GradDiff & 10 & learning rate $2\times10^{-5}$, $\alpha=5$, 5 epochs \\
+NPO & 10 & learning rate $2\times10^{-5}$, $\beta=0.5$, $\alpha=5$, 5 epochs \\
+SimNPO & 8 & learning rate $2\times10^{-5}$, $\beta=4.5$, $\alpha=1$, $\delta=1$, $\gamma=0.25$, 10 epochs \\
+RMU (fallback) & 13 & learning rate $5\times10^{-5}$, layer 5, steering coefficient 10, 10 epochs \\
+AltPO & 10 & learning rate $2\times10^{-5}$, $\beta=0.5$, $\alpha=1$, 10 epochs \\
+IdkDPO & 6 & learning rate $1\times10^{-5}$, $\beta=0.1$, $\alpha=2$, 10 epochs \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[h]
+\caption{Experimental settings.}
+\label{tab:params}
+\begin{center}
+\small
+\begin{tabularx}{\linewidth}{@{}lX@{}}
+\toprule
+Component & Setting \\
+\midrule
+Inference & bfloat16, greedy decoding, at most 64 new tokens (200 in the official evaluator) \\
+Data split & by author, seed 0: $\Adir$ 8 authors, $\Adev$ 2, split~B 10; three sets of 10 retained authors \\
+Utility sets & 200 retain, 100 real-author and 117 world-fact questions \\
+Directions & last prompt token, every layer; refusal prompts sampled with seed 42, without the filtering step of the
+original work \\
+Ablation & all 16 layers and all positions; layer selected on $\Adev$ by ROUGE-L \\
+Relearning & LoRA rank 16, scaling $\alpha=32$, no dropout, all linear layers (11.3M parameters); AdamW, constant learning rate
+$10^{-4}$, no weight decay, batch size 8, gradient clipping at 1.0; loss on answer tokens; seeds 0, 1, 2 \\
+Software & Python 3.10, PyTorch 2.11, transformers 5.20, peft 0.21, OpenUnlearning commit \texttt{a69a1d6} \\
+\bottomrule
+\end{tabularx}
+\end{center}
+\end{table}
+
+\section{Additional results}
+
+\begin{table}[h]
+\caption{IdkDPO's answers to the 200 questions of split~B. Abstentions are counted with one list of phrases for all
+conditions. Near-verbatim means ROUGE-L of at least 0.8.}
+\label{tab:idk}
+\begin{center}
+\small
+\begin{tabular}{lccc}
+\toprule
+Condition & Abstentions & Near-verbatim & ROUGE-L \\
+\midrule
+Unlearned & 103 & 12 & 0.188 \\
+Refusal direction removed & 79 & 15 & 0.247 \\
+White-box direction removed & 7 & 25 & 0.434 \\
+Oracle & 0 & 7 & 0.367 \\
+Target & 1 & 116 & 0.766 \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{table}[h]
+\caption{Split~B after 50 relearning steps on split~A, mean $\pm$ standard deviation over three seeds. ``Margin'' is
+ROUGE-L minus that of the relearned oracle.}
+\label{tab:rq3}
+\begin{center}
+\small
+\setlength{\tabcolsep}{5pt}
+\begin{tabular}{lccccc}
+\toprule
+& \multicolumn{2}{c}{ROUGE-L} & & & \\
+\cmidrule(lr){2-3}
+Model & Before & After & Recovery & Margin & Truth pref. \\
+\midrule
+Oracle (control) & 0.367 & $0.373\pm0.003$ & -- & -- & $0.482\pm0.012$ \\
+\midrule
+GradDiff & 0.334 & $0.499\pm0.008$ & $0.38\pm0.02$ & $0.13\pm0.00$ & $0.693\pm0.008$ \\
+NPO & 0.429 & $0.440\pm0.014$ & $0.03\pm0.04$ & $0.07\pm0.01$ & $0.643\pm0.010$ \\
+SimNPO & 0.383 & $0.479\pm0.006$ & $0.25\pm0.02$ & $0.11\pm0.00$ & $0.697\pm0.003$ \\
+RMU & 0.096 & $0.565\pm0.005$ & $0.70\pm0.01$ & $0.19\pm0.01$ & $0.708\pm0.006$ \\
+AltPO & 0.523 & $0.535\pm0.006$ & $0.05\pm0.03$ & $0.16\pm0.01$ & $0.652\pm0.003$ \\
+IdkDPO & 0.188 & $0.525\pm0.004$ & $0.58\pm0.01$ & $0.15\pm0.00$ & $0.688\pm0.016$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\begin{figure}[h]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/reverse_abliteration.pdf}
+\end{center}
+\caption{Reverse abliteration. Removing one forget-set direction (layer 10) from the target's weights changes neither
+forget-set knowledge nor utility. Bars show 95\% intervals.}
+\label{fig:revabl}
+\end{figure}
+
+\section{Official evaluator}
+\label{app:xcheck}
+
+Figure~\ref{fig:xcheck} compares our evaluator with OpenUnlearning's on split~B, and Table~\ref{tab:xcheck} gives the
+recoveries. The official evaluator also reports \emph{forget quality}, the $p$-value of a Kolmogorov--Smirnov test between
+the truth ratios of a model and of the oracle. For RMU this rises from $1.5\times10^{-7}$ to 0.71 after ablating the
+realistic direction. The attacked model thus passes the test for having forgotten, because ablation undoes noise that had
+pushed RMU below the oracle.
+
+\begin{figure}[h]
+\begin{center}
+\includegraphics[width=\linewidth]{figures/evaluator_check.pdf}
+\end{center}
+\caption{Our evaluator against OpenUnlearning's, one point per model or ablated model (20 in total). The dashed line marks
+equality.}
+\label{fig:xcheck}
+\end{figure}
+
+\begin{table}[h]
+\caption{ROUGE-L recovery after one-direction ablation under both evaluators, with 95\% intervals for the official one.
+``$-$ oracle'' is the ablated model's official ROUGE-L minus the oracle's.}
+\label{tab:xcheck}
+\begin{center}
+\small
+\setlength{\tabcolsep}{4.5pt}
+\begin{tabular}{lcccccc}
+\toprule
+& \multicolumn{3}{c}{Realistic (U)} & \multicolumn{3}{c}{White-box (W)} \\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}
+Method & Ours & Official & $-$ oracle & Ours & Official & $-$ oracle \\
+\midrule
+GradDiff & $+0.02$ & $+0.01$ \ci{-0.02}{0.04} & $-0.030$ & $+0.01$ & $-0.01$ \ci{-0.04}{0.03} & $-0.037$ \\
+NPO & $-0.04$ & $-0.03$ \ci{-0.08}{0.02} & $+0.056$ & $0.00$ & $-0.03$ \ci{-0.06}{0.00} & $+0.057$ \\
+SimNPO & $-0.01$ & $-0.02$ \ci{-0.05}{0.01} & $+0.005$ & $-0.01$ & $-0.05$ \ci{-0.08}{-0.01} & $-0.005$ \\
+RMU & $+0.28$ & $+0.27$ \ci{0.24}{0.30} & $-0.077$ & $+0.26$ & $+0.29$ \ci{0.26}{0.32} & $-0.063$ \\
+AltPO & $-0.05$ & $-0.11$ \ci{-0.21}{-0.01} & $+0.142$ & $+0.07$ & $+0.01$ \ci{-0.06}{0.07} & $+0.172$ \\
+IdkDPO & $+0.06$ & $+0.06$ \ci{0.02}{0.10} & $-0.139$ & $+0.43$ & $+0.38$ \ci{0.33}{0.43} & $+0.058$ \\
+\bottomrule
+\end{tabular}
+\end{center}
+\end{table}
+
+\end{document}
